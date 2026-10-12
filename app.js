@@ -1,7 +1,7 @@
 import { buildSeedState, SEAT_LAYOUT } from "./data.js";
 import {
   DAYS, PERIODS, slotLabel, slotDate, weekLabel, won, sortedWeeks, weekSummary,
-  mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
+  mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, wrapMailBody, MAIL_DEFAULTS, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
 } from "./logic.js";
 import { runAgent, textOf } from "./agent.js";
 
@@ -19,10 +19,11 @@ function loadState() {
       const s = JSON.parse(raw);
       if (s && s.version === 1) {
         // 날짜 형식을 고치기 전에 만들어진 대기 중 메일 초안도 새 형식으로 정리
+        s.settings = { ...MAIL_DEFAULTS, ...s.settings };
         for (const d of s.drafts || []) {
           if (d.status !== "승인 대기") continue;
           d.subject = humanizeDates(d.subject, d.week);
-          d.body = humanizeDates(d.body, d.week);
+          d.body = wrapMailBody(s.settings, d.kind, humanizeDates(d.body, d.week));
         }
         return s;
       }
@@ -689,6 +690,16 @@ function renderSettings() {
       </div>
     </div>
     <div class="panel">
+      <h3>메일 머리말과 맺음말</h3>
+      <p class="small">AI가 쓴 안내 내용 앞뒤에 항상 이 문장이 붙어요. 바꾸면 승인 대기 중인 초안에도 바로 적용돼요.</p>
+      <div class="mail-tpl">
+        <label class="field">머리말<input type="text" id="m-greet" value="${esc(st.mailGreeting)}" /></label>
+        <label class="field">맺음말 (경고 메일)<textarea id="m-close" rows="3">${esc(st.mailClosing)}</textarea></label>
+        <label class="field">맺음말 (정정 메일)<textarea id="m-close-fix" rows="2">${esc(st.mailClosingFix)}</textarea></label>
+        <div><button class="btn btn-primary" id="m-save">머리말·맺음말 저장</button></div>
+      </div>
+    </div>
+    <div class="panel">
       <div class="panel-head"><h3>학생 명단, 가짜 데이터 ${state.students.length}명</h3>
         <div class="btn-row"><button class="btn" id="s-export">데이터 내보내기(JSON)</button><button class="btn btn-danger" id="s-reset">시연 데이터로 초기화</button></div></div>
       <div class="table-wrap"><table><thead><tr><th>자리</th><th>이름</th><th>학번</th><th>시험</th><th>이메일</th></tr></thead>
@@ -699,6 +710,13 @@ function renderSettings() {
     st.finePerCleaning = Number($("#s-clean").value) || 0;
     st.warnMin = Number($("#s-warn").value) || 0;
     save(); toast("규칙을 저장했어요. 벌금이 다시 계산됐어요.");
+  });
+  $("#m-save").addEventListener("click", () => {
+    st.mailGreeting = $("#m-greet").value.trim();
+    st.mailClosing = $("#m-close").value.trim();
+    st.mailClosingFix = $("#m-close-fix").value.trim();
+    for (const d of state.drafts) if (d.status === "승인 대기") d.body = wrapMailBody(st, d.kind, d.body);
+    save(); toast("저장했어요. 승인 대기 중인 초안에도 적용했어요.");
   });
   $("#s-export").addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });

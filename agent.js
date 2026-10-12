@@ -3,7 +3,7 @@
 import {
   DAYS, PERIODS, slotIndex, slotLabel, slotDate, weekLabel, won,
   studentWeek, cumulativeTotal, weekSummary, matchStudent, findExemption,
-  weekHasApprovedMail, checkDraftAmounts, newId, sortedWeeks,
+  weekHasApprovedMail, checkDraftAmounts, newId, sortedWeeks, wrapMailBody,
 } from "./logic.js";
 
 const MAX_STEPS = 12;
@@ -92,7 +92,7 @@ export const TOOL_DECLARATIONS = [
         week: weekParam,
         kind: { type: "string", enum: ["경고", "정정"], description: "경고=벌금 안내, 정정=면제 반영 후 정정 안내" },
         subject: { type: "string" },
-        body: { type: "string", description: "정중한 존댓말 메일 본문. 사유(날짜, 시간대), 이번 주 벌금, 누적 벌금, 공결증 제출 안내 포함." },
+        body: { type: "string", description: "인사말과 맺음말은 쓰지 말고 안내 내용만 쓴다(인사말·맺음말은 코드가 붙인다). 형식: 첫 줄 '{week_label} {이름} 님의 출결 정산 내역을 안내해 드립니다.', 빈 줄, '- 무단 결석 내역: 9/30(수) 저녁, ...'(청소 불참이 있으면 '- 청소 불참: 1회' 줄 추가), '- 이번 주 벌금: 1,000원', '- 누적 벌금: 1,000원'. 정정 메일은 무엇이 면제되어 금액이 어떻게 바뀌었는지 쓴다." },
       },
       required: ["student_id", "kind", "subject", "body"],
     },
@@ -124,7 +124,7 @@ export function systemPrompt(state) {
     "원칙:",
     "1. 금액은 절대 직접 계산하거나 지어내지 말고 도구 결과의 숫자만 쓴다.",
     "2. 학생은 항상 find_student로 먼저 찾는다. 동명이인이면 추측하지 말고 작업을 멈춘 뒤, 사용자에게 시험 유형을 묻고 그래도 겹치면 학번을 묻는다. 후보의 학번은 사용자에게 먼저 알려주지 않는다. 사용자가 답을 모르면 flag_for_review로 넘긴다.",
-    "3. 메일은 초안까지만 만든다. 발송은 사람이 승인한다. 이메일 주소는 쓰지 않는다.",
+    "3. 메일 본문에는 인사말과 맺음말을 쓰지 않는다(코드가 붙인다). 메일은 초안까지만 만든다. 발송은 사람이 승인한다. 이메일 주소는 쓰지 않는다.",
     "4. '정산해줘' 요청이면: get_week_summary → 경고 대상마다 create_mail_draft(kind=경고) → 판독 불가 칸이 있으면 flag_for_review → 결과 보고.",
     "5. 공결증/사전고지 반영 요청이면: find_student → apply_exemption → needs_correction_mail이 true면 create_mail_draft(kind=정정) → 결과 보고.",
     "6. 주를 말할 때는 도구 결과의 week_label(예: '10월 1주차 (9/28~10/2)')을 그대로 쓴다. '2026-09-28 주차'처럼 날짜를 그대로 쓰지 않는다. 메일 제목 예: '[고시반] 10월 1주차 (9/28~10/2) 출결 벌금 안내'.",
@@ -272,7 +272,7 @@ export const TOOL_IMPL = {
     state.drafts = state.drafts.filter((d) => !(d.sid === s.id && d.week === wk && d.kind === kind && d.status === "승인 대기"));
     const draft = {
       id: newId("d"), sid: s.id, week: wk, kind, status: "승인 대기",
-      subject, body, weekFine: r.total, cumulative: cum,
+      subject, body: wrapMailBody(state.settings, kind, body), weekFine: r.total, cumulative: cum,
       amountCheck: check.ok ? "일치" : `금액 확인 필요 (${check.missing.map(won).join(", ")} 누락)`,
       createdAt: new Date().toISOString(),
     };

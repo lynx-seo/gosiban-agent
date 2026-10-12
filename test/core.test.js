@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildSeedState } from "../data.js";
 import {
   studentWeek, cumulativeTotal, weekSummary, matchStudent,
-  mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, checkDraftAmounts, weekLabel, mondayOf,
+  mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, wrapMailBody, MAIL_DEFAULTS, checkDraftAmounts, weekLabel, mondayOf,
 } from "../logic.js";
 import { runAgent, executeTool } from "../agent.js";
 
@@ -143,6 +143,18 @@ test("메일 초안: '2026-09-28' 같은 날짜 형식은 거절하고 다시 �
   const ok = executeTool(s, "create_mail_draft", { student_id: "s06", week: "2026-09-28", kind: "경고", subject: "[고시반] 10월 1주차 (9/28~10/2) 안내", body: "9/28(월) 점심 결석. 이번 주 7,000원, 누적 17,000원" });
   assert.equal(ok.created, true);
   assert.equal(ok.amount_check, "일치");
+});
+
+test("메일 머리말·맺음말은 코드가 고정으로 붙이고, AI가 쓴 인사말은 뗍니다", () => {
+  const ai = "안녕하세요, 고시반 출결 담당입니다.\n\n10월 1주차 (9/28~10/2) 이수빈 님의 출결 정산 내역을 안내해 드립니다.\n\n- 무단 결석 내역: 10/2(금) 점심\n- 이번 주 벌금: 1,000원\n- 누적 벌금: 1,000원\n\n공결증이 있으면 제출해 주세요. 감사합니다.";
+  const out = wrapMailBody({}, "경고", ai);
+  assert.ok(out.startsWith("안녕하세요, 미래인재센터 행정실입니다.\n\n10월 1주차"));
+  assert.ok(out.endsWith(MAIL_DEFAULTS.mailClosing));
+  assert.ok(!out.includes("고시반 출결 담당"));
+  assert.equal(wrapMailBody({}, "경고", out), out); // 여러 번 감싸도 그대로
+  const fix = wrapMailBody({}, "정정", "공결증이 확인되어 이번 주 벌금이 0원으로 정정되었습니다.");
+  assert.ok(fix.includes("공결증이 확인되어")); // 정정 내용은 지우지 않음
+  assert.ok(fix.endsWith(MAIL_DEFAULTS.mailClosingFix));
 });
 
 // Gemini 대신 정해진 순서로 답하는 가짜 모델로 Agent 반복 흐름을 시험합니다.

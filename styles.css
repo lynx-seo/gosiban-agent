@@ -272,3 +272,5 @@ body.locked .tabs, body.locked .band-right { display: none; }
 .login-form .btn { padding: 12px; font-size: 16px; }
 .login-msg { min-height: 1.4em; margin: 0; color: #c52b1c; font-size: 14px; }
 input:disabled { background: var(--gray-1); color: var(--gray-4); }
+.mail-tpl { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+.mail-tpl textarea { min-height: 0; }

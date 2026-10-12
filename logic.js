@@ -60,6 +60,26 @@ export function humanizeDates(text, week) {
     })
     .replace(/(\d{4})-(\d{1,2})-(\d{1,2})/g, (_, y, m, d) => short(y, m, d));
 }
+// ---------- 메일 머리말·맺음말 (코드가 고정으로 붙여요) ----------
+export const MAIL_DEFAULTS = {
+  mailGreeting: "안녕하세요, 미래인재센터 행정실입니다.",
+  mailClosing: "공결 사유가 있으신 경우 증빙서류를 익일 오후 6시 이전까지 메일로 제출해 주시기 바랍니다. 문의 사항이 있으시면 편하게 연락 바랍니다. 감사합니다.",
+  mailClosingFix: "문의 사항이 있으시면 편하게 연락 바랍니다. 감사합니다.",
+};
+
+// AI가 쓴 본문에서 인사말·맺음말을 떼고, 설정에 저장된 머리말·맺음말로 감싸요
+export function wrapMailBody(settings, kind, body) {
+  const st = { ...MAIL_DEFAULTS, ...(settings || {}) };
+  const lines = String(body || "").replace(/\r/g, "").split("\n");
+  const isHead = (l) => /^\s*(안녕하세요|고시반 출결 담당|미래인재센터|행정실)/.test(l) || l.trim() === st.mailGreeting.trim();
+  const isTail = (l) => /감사합니다|연락 바랍니다|연락 주시기|문의 ?사항/.test(l) || (/증빙|공결/.test(l) && /제출해|제출 바랍니다|제출하여|제출 부탁/.test(l));
+  while (lines.length && (!lines[0].trim() || isHead(lines[0]))) lines.shift();
+  while (lines.length && (!lines.at(-1).trim() || isTail(lines.at(-1)))) lines.pop();
+  const middle = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const closing = kind === "정정" ? st.mailClosingFix : st.mailClosing;
+  return [st.mailGreeting, middle, closing].filter((t) => String(t || "").trim()).join("\n\n");
+}
+
 export const won = (n) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
 
 export function sortedWeeks(state) {

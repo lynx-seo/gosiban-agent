@@ -1,3 +1,5 @@
+import { MAIL_DEFAULTS } from "./logic.js";
+
 // 시연용 가짜 데이터입니다. 실제 학생 정보는 절대 넣지 마세요.
 // 이메일은 테스트 전용 도메인(example.com)을 사용합니다.
 
@@ -144,6 +146,7 @@ export function buildSeedState() {
       finePerCleaning: 5000,
       warnMin: 1000,
       currentWeek: "2026-09-28",
+      ...MAIL_DEFAULTS,
     },
   };
 }
