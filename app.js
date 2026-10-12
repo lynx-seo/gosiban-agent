@@ -7,6 +7,7 @@ import { runAgent, textOf } from "./agent.js";
 
 const STORE_KEY = "gosiban-agent-state-v4";
 const PASS_KEY = "gosiban-agent-passcode";
+const CHAT_KEY = "gosiban-agent-chat-v1";
 
 // ---------- 저장 (이 브라우저에만 저장됩니다) ----------
 function loadState() {
@@ -479,7 +480,19 @@ function renderScan() {
 }
 
 // ---------- Agent ----------
-let chat = { messages: [], history: [], busy: false };
+// Agent 대화도 이 브라우저에 저장해서 새로고침해도 남아요
+function loadChat() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CHAT_KEY) || "null");
+    if (c && Array.isArray(c.messages)) return { messages: c.messages, history: c.history || [], busy: false };
+  } catch {}
+  return { messages: [], history: [], busy: false };
+}
+function saveChat() {
+  try { localStorage.setItem(CHAT_KEY, JSON.stringify({ messages: chat.messages, history: chat.history })); } catch {}
+}
+function resetChat() { chat = { messages: [], history: [], busy: false }; saveChat(); }
+let chat = loadChat();
 let pendingCommand = "";
 
 const EXAMPLES = [
@@ -512,6 +525,7 @@ function renderChatLog() {
 async function sendToAgent(text) {
   if (!text.trim() || chat.busy) return;
   chat.messages.push({ role: "user", text });
+  saveChat();
   chat.busy = true;
   renderAgent();
   try {
@@ -529,6 +543,7 @@ async function sendToAgent(text) {
   }
   chat.busy = false;
   save();
+  saveChat();
   if (currentView() === "agent") renderAgent();
 }
 
@@ -554,7 +569,7 @@ function renderAgent() {
   const send = () => { const t = ta.value; ta.value = ""; sendToAgent(t); };
   $("#chat-send").addEventListener("click", send);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
-  $("#chat-reset").addEventListener("click", () => { chat = { messages: [], history: [], busy: false }; renderAgent(); });
+  $("#chat-reset").addEventListener("click", () => { resetChat(); renderAgent(); });
   document.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { ta.value = b.dataset.ex; ta.focus(); }));
   if (pendingCommand) { const c = pendingCommand; pendingCommand = ""; sendToAgent(c); }
 }
@@ -669,7 +684,7 @@ function renderSettings() {
   });
   $("#s-reset").addEventListener("click", () => {
     if (!confirm("모든 기록을 지우고 시연용 데이터로 되돌릴까요?")) return;
-    state = buildSeedState(); chat = { messages: [], history: [], busy: false }; scan = null;
+    state = buildSeedState(); resetChat(); scan = null;
     save(); render(); toast("시연 데이터로 초기화했어요.");
   });
 }
