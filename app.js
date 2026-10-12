@@ -1,7 +1,7 @@
 import { buildSeedState, SEAT_LAYOUT } from "./data.js";
 import {
   DAYS, PERIODS, slotLabel, slotDate, weekLabel, won, sortedWeeks, weekSummary,
-  mergeVisionResult, mergeSeatVision, extractJson, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
+  mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
 } from "./logic.js";
 import { runAgent, textOf } from "./agent.js";
 
@@ -17,7 +17,15 @@ function loadState() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && s.version === 1) return s;
+      if (s && s.version === 1) {
+        // 날짜 형식을 고치기 전에 만들어진 대기 중 메일 초안도 새 형식으로 정리
+        for (const d of s.drafts || []) {
+          if (d.status !== "승인 대기") continue;
+          d.subject = humanizeDates(d.subject, d.week);
+          d.body = humanizeDates(d.body, d.week);
+        }
+        return s;
+      }
     }
   } catch {}
   return buildSeedState();
@@ -742,6 +750,7 @@ function showLogin(message = "") {
 function afterLogin(user) {
   me = user;
   state = loadState();
+  save(); // 처음 데이터와 정리한 초안을 바로 저장
   chat = loadChat();
   $("#who").innerHTML = `<span><b>${esc(me.name)}</b> 로그인 중</span><button class="btn-link" id="logout">로그아웃</button>`;
   $("#logout").addEventListener("click", async () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildSeedState } from "../data.js";
 import {
   studentWeek, cumulativeTotal, weekSummary, matchStudent,
-  mergeVisionResult, mergeSeatVision, extractJson, checkDraftAmounts, weekLabel, mondayOf,
+  mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, checkDraftAmounts, weekLabel, mondayOf,
 } from "../logic.js";
 import { runAgent, executeTool } from "../agent.js";
 
@@ -112,6 +112,8 @@ test("기타 도우미", () => {
   assert.equal(checkDraftAmounts("이번 주 7,000원", [7000, 17000]).ok, false);
   assert.equal(weekLabel("2026-09-28"), "10월 1주차 (9/28~10/2)");
   assert.equal(weekLabel("2026-08-31"), "9월 1주차 (8/31~9/4)");
+  assert.equal(humanizeDates("[고시반] 2026-09-28 주차 출결 경고"), "[고시반] 10월 1주차 (9/28~10/2) 출결 경고");
+  assert.equal(humanizeDates("2026-09-30 저녁 결석"), "9/30(수) 저녁 결석");
   assert.equal(weekLabel("2026-09-14"), "9월 3주차 (9/14~9/18)");
   assert.equal(weekLabel("2026-09-21"), "9월 4주차 (9/21~9/25)");
   assert.equal(mondayOf("2026-10-01"), "2026-09-28");

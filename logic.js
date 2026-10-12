@@ -46,6 +46,20 @@ export function weekLabel(week) {
   const { month, nth } = weekOfMonth(week);
   return `${month}월 ${nth}주차 (${weekRange(week)})`;
 }
+// '2026-09-28 주차' 같은 날짜 원본 형식을 사람이 읽기 좋은 형식으로 바꿔요 (예전에 만든 메일 초안 정리용)
+export function humanizeDates(text, week) {
+  const WD = ["일", "월", "화", "수", "목", "금", "토"];
+  const short = (y, m, d) => {
+    const dt = new Date(Date.UTC(+y, +m - 1, +d));
+    return `${+m}/${+d}(${WD[dt.getUTCDay()]})`;
+  };
+  return String(text || "")
+    .replace(/(\d{4})-(\d{1,2})-(\d{1,2})\s*(주차|주)/g, (_, y, m, d) => {
+      const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      return weekLabel(mondayOf(iso));
+    })
+    .replace(/(\d{4})-(\d{1,2})-(\d{1,2})/g, (_, y, m, d) => short(y, m, d));
+}
 export const won = (n) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
 
 export function sortedWeeks(state) {
