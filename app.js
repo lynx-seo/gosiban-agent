@@ -163,15 +163,12 @@ function renderDashboard() {
     </tr>`;
   }).join("");
 
-  const headline = sum.targets.length
-    ? `경고 메일을 보낼 학생이 ${sum.targets.length}명 있어요`
-    : "이번 주는 경고 메일을 보낼 학생이 없어요";
-
   $("#view").innerHTML = `
     <section class="hero">
+      <h1 class="page-title">출결 현황</h1>
       <p class="hero-week">${weekLabel(wk)}${sum.cleaning ? ", 청소 있는 주" : ""}</p>
-      <h1>${headline}</h1>
       <dl class="facts">
+        <div><dt>경고 대상</dt><dd>${sum.targets.length}명</dd></div>
         <div><dt>이번 주 벌금</dt><dd>${won(sum.totalFine)}</dd></div>
         <div><dt>면제 처리</dt><dd>${sum.exemptedCount}건</dd></div>
         <div><dt>사람 확인</dt><dd>${sum.unknownCount + reviews}건</dd></div>

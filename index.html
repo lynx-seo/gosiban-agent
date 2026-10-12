@@ -10,28 +10,31 @@
 <body class="locked">
   <header class="band">
     <div class="band-inner">
+      <span class="band-side" aria-hidden="true"></span>
       <a class="wordmark" href="#dashboard">미래인재센터 출결관리</a>
       <div class="band-right">
+        <div class="who" id="who"></div>
         <label class="week-pick">
           <span>정산 주</span>
           <select id="week-select"></select>
         </label>
-        <div class="who" id="who"></div>
       </div>
     </div>
-    <nav class="tabs" id="nav" aria-label="메뉴">
+  </header>
+
+  <div class="shell">
+    <nav class="side" id="nav" aria-label="메뉴">
       <a href="#dashboard" data-view="dashboard">출결 현황</a>
       <a href="#seats" data-view="seats">당일 좌석 출결</a>
       <a href="#scan" data-view="scan">출결표 사진 읽기</a>
       <a href="#agent" data-view="agent">Agent에게 시키기</a>
       <a href="#approval" data-view="approval">승인 대기<span class="count" id="count-approval"></span></a>
-      <a href="#settings" data-view="settings">설정과 명단</a>
+      <a href="#settings" data-view="settings" class="side-bottom">설정과 명단</a>
     </nav>
-  </header>
-
-  <main class="page">
-    <section id="view"><p class="small">불러오는 중</p></section>
-  </main>
+    <main class="page">
+      <section id="view"><p class="small">불러오는 중</p></section>
+    </main>
+  </div>
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="app.js"></script>
 </body>

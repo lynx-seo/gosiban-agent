@@ -284,3 +284,50 @@ body.locked .band-inner { justify-content: center; padding-bottom: 18px; }
 .btn-text { align-self: center; font-size: 14px; font-weight: 600; }
 .login-form { margin-top: 20px; }
 .page-title { margin-bottom: 24px; }
+
+/* ---------- 레이아웃: 가운데 제목 + 왼쪽 세로 메뉴 ---------- */
+:root { --wrap-wide: 1440px; }
+.band-inner {
+  max-width: var(--wrap-wide); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  gap: 16px; padding: 14px 32px; min-height: 72px;
+}
+body.locked .band-inner { display: grid; padding-bottom: 14px; }
+.wordmark { grid-column: 2; text-align: center; font-size: 22px; }
+.band-right { grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.week-pick select { font-size: 13px; padding: 5px 8px; }
+
+.shell { max-width: var(--wrap-wide); margin: 0 auto; display: flex; align-items: flex-start; }
+.side {
+  width: 208px; flex-shrink: 0; position: sticky; top: 0; align-self: flex-start;
+  display: flex; flex-direction: column; padding: 32px 0 32px 32px; min-height: calc(100vh - 72px);
+}
+.side a {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 11px 14px; color: var(--gray-4); text-decoration: none; font-weight: 600;
+  border-left: 3px solid var(--gray-1);
+}
+.side a:hover { color: var(--midnight); background: var(--gray-1); }
+.side a.active { color: var(--blue); border-left-color: var(--blue); background: #eef1fd; }
+.side .count { background: var(--yellow); color: var(--midnight); }
+.side .side-bottom { margin-top: 24px; }
+.shell .page { flex: 1; min-width: 0; max-width: none; margin: 0; padding: 32px 32px 72px 40px; }
+body.locked .side { display: none; }
+body.locked .shell .page { padding-left: 32px; }
+
+@media (max-width: 900px) {
+  .band-inner { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 14px 16px; }
+  .wordmark { grid-column: 1; }
+  .band-right { grid-column: 1; align-items: center; }
+  .band-side { display: none; }
+  .shell { flex-direction: column; align-items: stretch; }
+  .side {
+    position: static; width: 100%; min-height: 0; flex-direction: row; overflow-x: auto;
+    padding: 0 16px; border-bottom: 1px solid var(--gray-2);
+  }
+  .side a { border-left: 0; border-bottom: 3px solid transparent; white-space: nowrap; padding: 12px 10px; }
+  .side a.active { border-bottom-color: var(--blue); background: none; }
+  .side .side-bottom { margin-top: 0; }
+  .shell .page { padding: 24px 16px 48px; }
+}
+.hero .page-title { margin-bottom: 4px; }
+.hero .hero-week { margin-bottom: 24px; }
