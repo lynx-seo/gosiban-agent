@@ -1,21 +1,15 @@
-// Gemini를 대신 불러주는 서버 함수. 로그인한 사람만 쓸 수 있고, API 키는 브라우저에 절대 보내지 않아요.
-import { handle, readBody, requireSameSite, requireUser, HttpError, db } from "./_lib.js";
+// Gemini를 대신 불러주는 서버 함수. 관리자로 로그인해야 쓸 수 있고, API 키는 브라우저에 절대 보내지 않아요.
+import { handle, readBody, requireSameSite, requireAdmin, HttpError } from "./_lib.js";
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
-const DAILY_LIMIT = 300; // 하루 AI 호출 상한 (무료 사용량 보호)
 
 export default handle(async (req, res) => {
   if (req.method !== "POST") throw new HttpError(405, "POST만 지원해요.");
   requireSameSite(req);
-  await requireUser(req);
+  requireAdmin(req);
 
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new HttpError(500, "GEMINI_API_KEY 환경 변수가 없어요. Vercel 설정에서 추가해 주세요.");
-
-  const dayKey = `gemini:${new Date().toISOString().slice(0, 10)}`;
-  const used = await db.incr(dayKey);
-  if (used === 1) await db.expire(dayKey, 2 * 86400);
-  if (used > DAILY_LIMIT) throw new HttpError(429, `오늘 AI 사용 한도(${DAILY_LIMIT}회)를 넘었어요. 내일 다시 써 주세요.`);
 
   const body = readBody(req);
   if (!Array.isArray(body.input) || body.input.length === 0) throw new HttpError(400, "input이 비어 있어요.");
