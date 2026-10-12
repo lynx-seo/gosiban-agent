@@ -5,28 +5,73 @@ import {
 } from "./logic.js";
 import { runAgent, textOf } from "./agent.js";
 
-const STORE_KEY = "gosiban-agent-state-v4";
-const PASS_KEY = "gosiban-agent-passcode";
-const CHAT_KEY = "gosiban-agent-chat-v1";
+const CHAT_KEY = "gosiban-agent-chat-v2";
 
-// ---------- 저장 (이 브라우저에만 저장됩니다) ----------
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw) {
-      const s = JSON.parse(raw);
-      if (s && s.version === 1) return s;
-    }
-  } catch {}
-  return buildSeedState();
+// ---------- 서버와 주고받기 ----------
+// 학생 정보는 서버 데이터베이스에만 저장하고, 로그인한 사람만 받아볼 수 있어요.
+let me = null;      // 로그인한 사람
+let state = null;   // 출결·벌금 데이터
+let rev = 0;        // 서버 데이터 버전 (동시에 고칠 때 덮어쓰기 방지)
+let saveTimer = null;
+let pendingNotes = [];
+let dirty = false;
+let saving = Promise.resolve();
+
+async function api(path, { method = "GET", body } = {}) {
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-Requested-With": "gosiban" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (res.status === 401 && path !== "/api/auth") { showLogin("로그인 시간이 끝났어요. 다시 로그인해 주세요."); throw new Error("로그인이 필요해요."); }
+  if (!res.ok) { const e = new Error(data.error || `요청 실패 (${res.status})`); e.status = res.status; e.data = data; throw e; }
+  return data;
 }
-let state = loadState();
-function save() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
+
+// 고칠 때마다 바로 서버에 저장해요 (0.4초 모아서 한 번에)
+function save(note) {
+  if (!state) return;
+  if (note) pendingNotes.push(note);
+  dirty = true;
   updateCounts();
+  setSaveState("저장 중");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 400);
 }
-const getPass = () => { try { return localStorage.getItem(PASS_KEY) || ""; } catch { return ""; } };
-const setPass = (v) => { try { localStorage.setItem(PASS_KEY, v); } catch {} };
+function flushSave() {
+  clearTimeout(saveTimer);
+  if (!dirty) return saving;
+  dirty = false;
+  const notes = pendingNotes.splice(0);
+  const snapshot = state;
+  saving = saving.then(async () => {
+    try {
+      const r = await api("/api/state", { method: "PUT", body: { state: snapshot, rev, note: notes.join(" / ") } });
+      rev = r.rev;
+      if (!dirty) setSaveState("저장됨");
+    } catch (e) {
+      if (e.status === 409 && e.data?.state) {
+        state = e.data.state; rev = e.data.rev;
+        toast(e.message); render();
+        setSaveState("저장됨");
+      } else if (state) {
+        setSaveState("저장 실패");
+        toast(`저장하지 못했어요: ${e.message}`);
+      }
+    }
+  });
+  return saving;
+}
+function setSaveState(t) {
+  const el = $("#save-state");
+  if (el) { el.textContent = t; el.dataset.state = t; }
+}
+window.addEventListener("beforeunload", (e) => {
+  if (dirty) { flushSave(); e.preventDefault(); e.returnValue = ""; }
+});
 
 // ---------- 공통 ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -49,14 +94,15 @@ function toast(msg) {
 async function callGemini(body) {
   const res = await fetch("/api/gemini", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-app-passcode": getPass() },
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-Requested-With": "gosiban" },
     body: JSON.stringify(body),
   });
   let data = {};
   try { data = await res.json(); } catch {}
   if (!res.ok) {
     if (res.status === 404) throw new Error("서버 함수(/api/gemini)를 찾지 못했어요. Vercel에 배포한 주소에서 열어 주세요.");
-    if (data.needPasscode) throw new Error("접속 암호가 필요해요. '설정과 명단'에서 암호를 입력해 주세요.");
+    if (res.status === 401) { showLogin("로그인 시간이 끝났어요. 다시 로그인해 주세요."); throw new Error("로그인이 필요해요."); }
     throw new Error(data.error || `요청 실패 (${res.status})`);
   }
   return data;
@@ -73,6 +119,7 @@ function fillWeekSelect() {
   sel.value = state.settings.currentWeek;
 }
 $("#week-select").addEventListener("change", (e) => {
+  if (!state) return;
   state.settings.currentWeek = e.target.value;
   save();
   render();
@@ -84,7 +131,7 @@ function currentView() {
   const v = location.hash.replace("#", "");
   return VIEWS[v] ? v : "dashboard";
 }
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => { if (state && me) render(); });
 
 function render() {
   const v = currentView();
@@ -309,13 +356,14 @@ function renderSeats() {
   $("#seat-create")?.addEventListener("click", () => {
     const prev = sortedWeeks(state).filter((x) => x < week).at(-1);
     state.weeks[week] = blankWeek(state, week, prev ? !state.weeks[prev].cleaning : false);
-    save(); renderSeats(); toast(`${weekLabel(week)} 빈 출결표를 만들었어요.`);
+    save(`${weekLabel(week)} 빈 출결표 생성`); renderSeats(); toast(`${weekLabel(week)} 빈 출결표를 만들었어요.`);
   });
   document.querySelectorAll("button.seat").forEach((b) => b.addEventListener("click", () => {
     const sid = b.dataset.sid;
     if (period === 3) state.weeks[week].clean[sid] = MARK_CYCLE[state.weeks[week].clean[sid]] || "O";
     else { const arr = state.weeks[week].att[sid]; arr[day * 3 + period] = MARK_CYCLE[arr[day * 3 + period]] || "O"; }
-    save(); renderSeats();
+    const st_ = studentOf(sid);
+    save(`좌석 출결 수정: ${st_?.name}(${st_?.floor}층 ${st_?.seat}번) ${slotDate(week, day * 3)} ${periodNames[period]}`); renderSeats();
     document.querySelector(`.seat[data-sid="${sid}"]`)?.focus();
   }));
 }
@@ -471,7 +519,7 @@ function renderScan() {
   $("#scan-save")?.addEventListener("click", () => {
     state.weeks[week] = d;
     state.settings.currentWeek = week;
-    save();
+    save(`출결표 사진 확정: ${scan.readKeys.join(", ") || weekLabel(week)}`);
     toast(`${scan.readKeys.join(", ") || weekLabel(week)} 출결을 저장했어요. 벌금이 바로 계산됐어요.`);
     seatView = { date: scan.date, floor: scan.floor, period: 0 };
     scan = null;
@@ -483,16 +531,16 @@ function renderScan() {
 // Agent 대화도 이 브라우저에 저장해서 새로고침해도 남아요
 function loadChat() {
   try {
-    const c = JSON.parse(localStorage.getItem(CHAT_KEY) || "null");
+    const c = JSON.parse(sessionStorage.getItem(`${CHAT_KEY}:${me?.id}`) || "null");
     if (c && Array.isArray(c.messages)) return { messages: c.messages, history: c.history || [], busy: false };
   } catch {}
   return { messages: [], history: [], busy: false };
 }
 function saveChat() {
-  try { localStorage.setItem(CHAT_KEY, JSON.stringify({ messages: chat.messages, history: chat.history })); } catch {}
+  try { sessionStorage.setItem(`${CHAT_KEY}:${me?.id}`, JSON.stringify({ messages: chat.messages, history: chat.history })); } catch {}
 }
 function resetChat() { chat = { messages: [], history: [], busy: false }; saveChat(); }
-let chat = loadChat();
+let chat = { messages: [], history: [], busy: false };
 let pendingCommand = "";
 
 const EXAMPLES = [
@@ -533,7 +581,13 @@ async function sendToAgent(text) {
       state, userText: text, history: chat.history, callModel: callGemini,
       onEvent: (e) => {
         if (e.type === "call") chat.lastArgs = e.args;
-        if (e.type === "result") { chat.messages.push({ role: "tool", name: e.name, args: chat.lastArgs, result: e.result }); save(); renderChatLog(); }
+        if (e.type === "result") {
+          chat.messages.push({ role: "tool", name: e.name, args: chat.lastArgs, result: e.result });
+          const changes = { apply_exemption: "면제 처리", set_attendance: "출결 수정", create_mail_draft: "메일 초안 작성", flag_for_review: "확인 필요 등록" };
+          const ok = changes[e.name] && !e.result?.error && e.result?.applied !== false && e.result?.created !== false;
+          if (ok) save(`Agent ${changes[e.name]}: ${e.result.student || e.result.to || e.result.where || ""}`);
+          saveChat(); renderChatLog();
+        }
       },
     });
     chat.history = out.history;
@@ -626,8 +680,8 @@ function renderApproval() {
     el.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
       sync();
       const s = studentOf(d.sid);
-      if (b.dataset.act === "approve") { d.status = "승인됨"; d.decidedAt = new Date().toISOString(); save(); toast(`${s?.name} 메일을 승인했어요.`); renderApproval(); }
-      if (b.dataset.act === "reject") { d.status = "반려"; d.decidedAt = new Date().toISOString(); save(); renderApproval(); }
+      if (b.dataset.act === "approve") { d.status = "승인됨"; d.decidedAt = new Date().toISOString(); d.decidedBy = me.id; save(`메일 승인: ${s?.name} (${d.kind})`); toast(`${s?.name} 메일을 승인했어요.`); renderApproval(); }
+      if (b.dataset.act === "reject") { d.status = "반려"; d.decidedAt = new Date().toISOString(); d.decidedBy = me.id; save(`메일 반려: ${s?.name} (${d.kind})`); renderApproval(); }
       if (b.dataset.act === "copy") {
         try { await navigator.clipboard.writeText(`${d.subject}\n\n${d.body}`); toast("복사했어요."); } catch { toast("복사하지 못했어요. 직접 선택해서 복사해 주세요."); }
       }
@@ -638,43 +692,81 @@ function renderApproval() {
   });
   document.querySelectorAll("[data-review]").forEach((b) => b.addEventListener("click", () => {
     const r = state.reviews.find((x) => x.id === b.dataset.review);
-    r.status = "해결"; save(); renderApproval();
+    r.status = "해결"; save(`확인 필요 해결: ${r.note.slice(0, 40)}`); renderApproval();
   }));
 }
 
 // ---------- 설정 ----------
+function fmtTime(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function renderSettings() {
   const st = state.settings;
+  const admin = me.role === "admin";
   $("#view").innerHTML = `
     <h1 class="page-title">설정과 명단</h1>
-    <p class="lead">벌금 규칙과 경고 기준을 바꿀 수 있어요. 데이터는 이 브라우저에만 저장돼요.</p>
+    <p class="lead">데이터는 서버에 저장되고, 로그인한 사람만 볼 수 있어요.${admin ? " 관리자는 계정을 만들고 접속 기록을 볼 수 있어요." : ""}</p>
     <div class="panel">
       <h3>벌금 규칙</h3>
       <div class="form-row">
-        <label class="field">무단 결석 1회<input type="number" id="s-abs" value="${st.finePerAbsence}" step="500" min="0" /></label>
-        <label class="field">청소 무단 불참 1회<input type="number" id="s-clean" value="${st.finePerCleaning}" step="500" min="0" /></label>
-        <label class="field">경고 메일 기준 (주 벌금 이상)<input type="number" id="s-warn" value="${st.warnMin}" step="500" min="0" /></label>
-        <button class="btn btn-primary" id="s-save">저장</button>
+        <label class="field">무단 결석 1회<input type="number" id="s-abs" value="${st.finePerAbsence}" step="500" min="0" ${admin ? "" : "disabled"} /></label>
+        <label class="field">청소 무단 불참 1회<input type="number" id="s-clean" value="${st.finePerCleaning}" step="500" min="0" ${admin ? "" : "disabled"} /></label>
+        <label class="field">경고 메일 기준 (주 벌금 이상)<input type="number" id="s-warn" value="${st.warnMin}" step="500" min="0" ${admin ? "" : "disabled"} /></label>
+        ${admin ? `<button class="btn btn-primary" id="s-save">규칙 저장</button>` : `<span class="small">규칙은 관리자만 바꿀 수 있어요.</span>`}
       </div>
     </div>
     <div class="panel">
-      <h3>접속 암호</h3>
-      <p class="small">Vercel에 APP_PASSCODE를 정해두었다면 같은 암호를 여기에 넣어야 AI 기능을 쓸 수 있어요.</p>
-      <div class="form-row"><input type="password" id="s-pass" value="${esc(getPass())}" placeholder="접속 암호" /><button class="btn" id="s-pass-save">암호 저장</button></div>
+      <h3>내 계정</h3>
+      <p class="small">${esc(me.name)} (${esc(me.id)}), ${esc(me.roleName)}</p>
+      <form class="form-row" id="pw-form">
+        <label class="field">현재 비밀번호<input type="password" id="pw-cur" autocomplete="current-password" required /></label>
+        <label class="field">새 비밀번호 (영문과 숫자, 8자 이상)<input type="password" id="pw-new" autocomplete="new-password" required /></label>
+        <button class="btn" type="submit">비밀번호 바꾸기</button>
+      </form>
+    </div>
+    ${admin ? `
+    <div class="panel" id="users-panel">
+      <h3>계정 관리</h3>
+      <div class="table-wrap"><table><thead><tr><th>이름</th><th>아이디</th><th>권한</th><th>마지막 로그인</th><th></th></tr></thead><tbody id="user-rows"><tr><td colspan="5" class="small">불러오는 중</td></tr></tbody></table></div>
+      <form class="form-row" id="add-user" style="margin-top:16px">
+        <label class="field">이름<input type="text" id="u-name" required maxlength="20" /></label>
+        <label class="field">아이디<input type="text" id="u-id" required pattern="[A-Za-z0-9_.\\-]{3,20}" /></label>
+        <label class="field">처음 비밀번호<input type="password" id="u-pw" required autocomplete="new-password" /></label>
+        <label class="field">권한<select id="u-role"><option value="staff">근로생</option><option value="admin">관리자</option></select></label>
+        <button class="btn btn-primary" type="submit">계정 만들기</button>
+      </form>
+      <p class="small">새 계정은 처음 로그인할 때 비밀번호를 바꿔야 해요.</p>
     </div>
     <div class="panel">
+      <div class="panel-head"><h3>접속 기록</h3><button class="btn" id="audit-reload">새로고침</button></div>
+      <div class="table-wrap" style="max-height:360px;overflow-y:auto"><table><thead><tr><th>시각</th><th>사람</th><th>한 일</th><th>내용</th></tr></thead><tbody id="audit-rows"><tr><td colspan="4" class="small">불러오는 중</td></tr></tbody></table></div>
+    </div>` : ""}
+    <div class="panel">
       <div class="panel-head"><h3>학생 명단, 가짜 데이터 ${state.students.length}명</h3>
-        <div class="btn-row"><button class="btn" id="s-export">데이터 내보내기(JSON)</button><button class="btn btn-danger" id="s-reset">시연 데이터로 초기화</button></div></div>
+        <div class="btn-row"><button class="btn" id="s-export">데이터 내보내기(JSON)</button>${admin ? `<button class="btn btn-danger" id="s-reset">시연 데이터로 초기화</button>` : ""}</div></div>
       <div class="table-wrap"><table><thead><tr><th>자리</th><th>이름</th><th>학번</th><th>시험</th><th>이메일</th></tr></thead>
       <tbody>${state.students.map((s) => `<tr><td>${placeLabel(s)}</td><td>${esc(s.name)}</td><td>${esc(s.studentNo)}</td><td>${esc(s.exam)}</td><td>${esc(s.email)}</td></tr>`).join("")}</tbody></table></div>
     </div>`;
-  $("#s-save").addEventListener("click", () => {
+
+  $("#s-save")?.addEventListener("click", () => {
     st.finePerAbsence = Number($("#s-abs").value) || 0;
     st.finePerCleaning = Number($("#s-clean").value) || 0;
     st.warnMin = Number($("#s-warn").value) || 0;
-    save(); toast("규칙을 저장했어요. 벌금이 다시 계산됐어요.");
+    save(`벌금 규칙 변경: 결석 ${won(st.finePerAbsence)}, 청소 ${won(st.finePerCleaning)}, 경고 기준 ${won(st.warnMin)}`);
+    toast("규칙을 저장했어요. 벌금이 다시 계산됐어요.");
   });
-  $("#s-pass-save").addEventListener("click", () => { setPass($("#s-pass").value.trim()); toast("암호를 저장했어요."); });
+  $("#pw-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/auth", { method: "POST", body: { action: "change-password", current: $("#pw-cur").value, next: $("#pw-new").value } });
+      $("#pw-cur").value = ""; $("#pw-new").value = "";
+      toast("비밀번호를 바꿨어요. 다른 기기의 로그인은 끊겼어요.");
+    } catch (err) { toast(err.message); }
+  });
   $("#s-export").addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -682,11 +774,137 @@ function renderSettings() {
     a.download = "gosiban-data.json";
     a.click();
   });
-  $("#s-reset").addEventListener("click", () => {
-    if (!confirm("모든 기록을 지우고 시연용 데이터로 되돌릴까요?")) return;
+  $("#s-reset")?.addEventListener("click", () => {
+    if (!confirm("모든 출결·메일 기록을 지우고 시연용 데이터로 되돌릴까요? 계정과 접속 기록은 그대로예요.")) return;
     state = buildSeedState(); resetChat(); scan = null;
-    save(); render(); toast("시연 데이터로 초기화했어요.");
+    save("시연 데이터로 초기화"); render(); toast("시연 데이터로 초기화했어요.");
+  });
+
+  if (!admin) return;
+  const drawUsers = (users) => {
+    $("#user-rows").innerHTML = users.map((u) => `<tr>
+      <td>${esc(u.name)}</td><td>${esc(u.id)}</td><td>${esc(u.roleName)}</td><td>${fmtTime(u.lastLoginAt)}</td>
+      <td style="text-align:right;white-space:nowrap">${u.id === me.id ? `<span class="small">나</span>` : `<button class="btn" data-reset="${esc(u.id)}">비밀번호 초기화</button> <button class="btn btn-danger" data-remove="${esc(u.id)}">삭제</button>`}</td>
+    </tr>`).join("");
+    document.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(`${b.dataset.remove} 계정을 삭제할까요? 바로 로그아웃돼요.`)) return;
+      try { drawUsers((await api("/api/users", { method: "POST", body: { action: "remove", id: b.dataset.remove } })).users); toast("계정을 삭제했어요."); } catch (e) { toast(e.message); }
+    }));
+    document.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", async () => {
+      const pw = prompt(`${b.dataset.reset} 계정의 새 임시 비밀번호 (영문과 숫자, 8자 이상)`);
+      if (!pw) return;
+      try { await api("/api/users", { method: "POST", body: { action: "reset-password", id: b.dataset.reset, password: pw } }); toast("임시 비밀번호로 바꿨어요. 다음 로그인 때 바꾸게 돼요."); } catch (e) { toast(e.message); }
+    }));
+  };
+  const loadAudit = async () => {
+    try {
+      const { entries } = await api("/api/audit");
+      $("#audit-rows").innerHTML = entries.length
+        ? entries.map((e) => `<tr><td style="white-space:nowrap">${fmtTime(e.at)}</td><td style="white-space:nowrap">${esc(e.name === "-" ? e.user : `${e.name}(${e.user})`)}</td><td style="white-space:nowrap">${e.action.includes("실패") ? `<span class="tag tag-red">${esc(e.action)}</span>` : esc(e.action)}</td><td>${esc(e.detail)}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="small">기록이 없어요.</td></tr>`;
+    } catch (e) { $("#audit-rows").innerHTML = `<tr><td colspan="4">${esc(e.message)}</td></tr>`; }
+  };
+  api("/api/users").then((r) => drawUsers(r.users)).catch((e) => toast(e.message));
+  loadAudit();
+  $("#audit-reload").addEventListener("click", loadAudit);
+  $("#add-user").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("/api/users", { method: "POST", body: { action: "add", name: $("#u-name").value, id: $("#u-id").value, password: $("#u-pw").value, role: $("#u-role").value } });
+      drawUsers(r.users); e.target.reset(); toast("계정을 만들었어요."); loadAudit();
+    } catch (err) { toast(err.message); }
   });
 }
 
-render();
+// ---------- 로그인 ----------
+function lockedShell(on) {
+  document.body.classList.toggle("locked", on);
+}
+
+function showLogin(message = "") {
+  me = null; state = null; chat = { messages: [], history: [], busy: false };
+  lockedShell(true);
+  $("#view").innerHTML = `
+    <section class="login">
+      <h1 class="page-title">고시반 출결 Agent</h1>
+      <p class="lead">학생 개인정보를 다루는 시스템이라, 등록된 근로생과 관리자만 들어올 수 있어요.</p>
+      <form id="login-form" class="login-form">
+        <label class="field">아이디<input type="text" id="l-id" autocomplete="username" required autofocus /></label>
+        <label class="field">비밀번호<input type="password" id="l-pw" autocomplete="current-password" required /></label>
+        <p class="login-msg" id="l-msg" role="alert">${esc(message)}</p>
+        <button class="btn btn-primary" type="submit" id="l-btn">로그인</button>
+      </form>
+      <p class="small">계정이 없으면 관리자에게 만들어 달라고 요청하세요. 비밀번호를 5번 틀리면 10분 동안 잠겨요.</p>
+    </section>`;
+  $("#login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("#l-btn").disabled = true;
+    try {
+      const r = await api("/api/auth", { method: "POST", body: { action: "login", id: $("#l-id").value, password: $("#l-pw").value } });
+      await afterLogin(r.user);
+    } catch (err) {
+      $("#l-msg").textContent = err.message;
+      $("#l-btn").disabled = false;
+      $("#l-pw").value = ""; $("#l-pw").focus();
+    }
+  });
+}
+
+function showForcedPasswordChange() {
+  lockedShell(true);
+  $("#view").innerHTML = `
+    <section class="login">
+      <h1 class="page-title">비밀번호를 바꿔 주세요</h1>
+      <p class="lead">처음 로그인했거나 관리자가 비밀번호를 초기화했어요. 나만 아는 비밀번호로 바꾸면 시작할 수 있어요.</p>
+      <form id="force-form" class="login-form">
+        <label class="field">현재(임시) 비밀번호<input type="password" id="f-cur" autocomplete="current-password" required autofocus /></label>
+        <label class="field">새 비밀번호 (영문과 숫자, 8자 이상)<input type="password" id="f-new" autocomplete="new-password" required /></label>
+        <label class="field">새 비밀번호 확인<input type="password" id="f-new2" autocomplete="new-password" required /></label>
+        <p class="login-msg" id="f-msg" role="alert"></p>
+        <button class="btn btn-primary" type="submit">바꾸고 시작하기</button>
+      </form>
+    </section>`;
+  $("#force-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if ($("#f-new").value !== $("#f-new2").value) { $("#f-msg").textContent = "새 비밀번호 두 칸이 서로 달라요."; return; }
+    try {
+      await api("/api/auth", { method: "POST", body: { action: "change-password", current: $("#f-cur").value, next: $("#f-new").value } });
+      me.mustChange = false;
+      await afterLogin(me);
+    } catch (err) { $("#f-msg").textContent = err.message; }
+  });
+}
+
+async function afterLogin(user) {
+  me = user;
+  if (me.mustChange) return showForcedPasswordChange();
+  const saved = await api("/api/state");
+  rev = saved.rev || 0;
+  state = saved.state;
+  if (!state) { // 처음 쓰는 경우 시연 데이터로 시작
+    state = buildSeedState();
+    await (save("시연 데이터로 시작"), flushSave());
+  }
+  chat = loadChat();
+  $("#who").innerHTML = `<span><b>${esc(me.name)}</b> ${esc(me.roleName)}</span><span class="save-state" id="save-state">저장됨</span><button class="btn-link" id="logout">로그아웃</button>`;
+  $("#logout").addEventListener("click", async () => {
+    await saving;
+    try { await api("/api/auth", { method: "POST", body: { action: "logout" } }); } catch {}
+    try { sessionStorage.removeItem(`${CHAT_KEY}:${me?.id}`); } catch {}
+    showLogin("로그아웃했어요.");
+  });
+  lockedShell(false);
+  render();
+}
+
+async function boot() {
+  try {
+    const r = await api("/api/auth");
+    await afterLogin(r.user);
+  } catch (e) {
+    showLogin(e.status === 401 || e.message === "로그인이 필요해요." ? "" : e.message);
+  }
+}
+
+boot();
+

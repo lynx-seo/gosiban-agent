@@ -256,3 +256,19 @@ div.seat { cursor: default; }
 div.seat:hover { border-color: var(--gray-2); }
 .pip-btn { border: 1.5px solid transparent; background: transparent; cursor: pointer; font: inherit; color: inherit; }
 .pip-btn:hover { border-color: var(--blue); }
+
+/* 로그인 */
+body.locked .tabs, body.locked .band-right { display: none; }
+.band-right { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; justify-content: flex-end; }
+.who { display: flex; align-items: center; gap: 12px; font-size: 13px; color: rgba(255, 255, 255, 0.85); }
+.who b { color: #fff; }
+.save-state { font-size: 12px; padding: 1px 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); }
+.save-state[data-state="저장 실패"] { background: var(--red); color: #fff; }
+.btn-link { background: none; border: 0; color: #fff; text-decoration: underline; cursor: pointer; font-weight: 600; padding: 0; }
+.login { max-width: 420px; margin: 48px auto 0; }
+.login .page-title { font-size: 30px; }
+.login-form { display: flex; flex-direction: column; gap: 14px; margin: 24px 0 16px; padding-top: 20px; border-top: 2px solid var(--midnight); }
+.login-form input { width: 100%; font-size: 16px; padding: 11px 12px; }
+.login-form .btn { padding: 12px; font-size: 16px; }
+.login-msg { min-height: 1.4em; margin: 0; color: #c52b1c; font-size: 14px; }
+input:disabled { background: var(--gray-1); color: var(--gray-4); }

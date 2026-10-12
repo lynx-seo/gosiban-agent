@@ -7,14 +7,17 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body class="locked">
   <header class="band">
     <div class="band-inner">
       <a class="wordmark" href="#dashboard">고시반 출결 Agent</a>
-      <label class="week-pick">
-        <span>정산 주</span>
-        <select id="week-select"></select>
-      </label>
+      <div class="band-right">
+        <label class="week-pick">
+          <span>정산 주</span>
+          <select id="week-select"></select>
+        </label>
+        <div class="who" id="who"></div>
+      </div>
     </div>
     <nav class="tabs" id="nav" aria-label="메뉴">
       <a href="#dashboard" data-view="dashboard">출결 현황</a>
@@ -27,11 +30,11 @@
   </header>
 
   <main class="page">
-    <section id="view"></section>
+    <section id="view"><p class="small">불러오는 중</p></section>
   </main>
 
   <footer class="foot">
-    학교 공식 서비스가 아닌 개인 수업 과제물이에요. 화면의 학생 정보는 모두 시연용 가짜 데이터예요.
+    학교 공식 서비스가 아닌 개인 수업 과제물이에요. 시연 화면의 학생 정보는 모두 가짜 데이터예요.
   </footer>
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="app.js"></script>
