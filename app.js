@@ -5,7 +5,7 @@ import {
 } from "./logic.js";
 import { runAgent, textOf } from "./agent.js";
 
-const STORE_KEY = "gosiban-agent-state-v3";
+const STORE_KEY = "gosiban-agent-state-v4";
 const PASS_KEY = "gosiban-agent-passcode";
 
 // ---------- 저장 (이 브라우저에만 저장됩니다) ----------
@@ -486,7 +486,8 @@ const EXAMPLES = [
   "이번 주 정산해줘",
   "박지호 9월 22일 화요일 아침 공결증 냈어. 반영해줘",
   "김민준 이번 주 출결 보여줘",
-  "최유나 화요일 아침은 출석이었대. 고쳐줘",
+  "김지우 화요일 아침은 출석이었대. 고쳐줘",
+  "이서연 9월 14일 월요일 저녁 공결증 왔어",
   "윤하린 이번 주 목요일 점심 결석은 사전고지 했었대",
 ];
 

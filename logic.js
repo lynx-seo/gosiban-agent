@@ -103,19 +103,32 @@ export function weekSummary(state, week) {
 }
 
 // 이름 대조: 이름으로 찾고, 동명이인이면 시험 유형/학번/층으로 구분, 그래도 모호하면 확인 필요
+// 신원 구분: 1차 이름 → 2차 시험 유형 → 3차 학번(또는 층). 그래도 안 되면 확인 필요
+// hint에는 시험 유형, 학번, 층을 띄어쓰기로 여러 개 넣을 수 있어요 (예: "7급 공무원 F367104")
 export function matchStudent(state, name, hint = "") {
   const clean = (t) => String(t || "").replace(/\s/g, "");
-  const cands = state.students.filter((s) => clean(s.name) === clean(name));
-  if (cands.length === 0) return { status: "none", candidates: [] };
-  if (cands.length === 1) return { status: "ok", student: cands[0], candidates: cands };
-  const h = clean(hint);
-  if (h) {
-    const narrowed = cands.filter(
-      (s) => clean(s.exam).includes(h) || h.includes(clean(s.exam)) || s.studentNo === h.toUpperCase() || h === `${s.floor}층`
-    );
-    if (narrowed.length === 1) return { status: "ok", student: narrowed[0], candidates: cands };
-  }
-  return { status: "ambiguous", candidates: cands };
+  let cands = state.students.filter((s) => clean(s.name) === clean(name));
+  const steps = [`1차 이름 '${clean(name)}': ${cands.length}명`];
+  if (cands.length === 0) return { status: "none", candidates: [], steps };
+  if (cands.length === 1) return { status: "ok", student: cands[0], candidates: cands, steps };
+  const tokens = String(hint || "").split(/[\s,/()]+/).filter(Boolean);
+  const byExam = (t) => (s) => clean(s.exam).includes(t) || (t.length > 2 && t.includes(clean(s.exam)));
+  const byNo = (t) => (s) => s.studentNo === t.toUpperCase();
+  const byFloor = (t) => (s) => t === `${s.floor}층` || t === String(s.floor) + "F";
+  const narrow = (label, test) => {
+    for (const t of tokens) {
+      const next = cands.filter(test(t));
+      if (next.length && next.length < cands.length) {
+        cands = next;
+        steps.push(`${label} '${t}': ${cands.length}명`);
+      }
+      if (cands.length === 1) return true;
+    }
+    return false;
+  };
+  if (narrow("2차 시험 유형", byExam) || narrow("3차 학번", byNo) || narrow("3차 층", byFloor))
+    return { status: "ok", student: cands[0], candidates: cands, steps };
+  return { status: "ambiguous", candidates: cands, steps };
 }
 
 export function weekHasApprovedMail(state, sid, week) {

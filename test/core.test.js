@@ -31,12 +31,29 @@ test("판독 불가(?) 칸은 벌금에 넣지 않고 따로 셉니다", () => {
   assert.equal(studentWeek(s, "s34", "2026-09-28").total, 8000);
 });
 
-test("동명이인 대조", () => {
+test("동명이인 대조: 1차 이름 → 2차 시험 유형 → 3차 학번", () => {
   const s = buildSeedState();
+  // 이름만으로는 구분 불가
   assert.equal(matchStudent(s, "김민준").status, "ambiguous");
+  // 2차: 시험 유형이 다르면 시험으로 구분
   assert.equal(matchStudent(s, "김민준", "변리사").student.id, "s02");
-  assert.equal(matchStudent(s, "김 민준", s.students[0].studentNo.toLowerCase()).student.id, "s01");
+  assert.equal(matchStudent(s, "김지우", "LEET").student.id, "s05");
+  // 시험 유형까지 같으면 여전히 구분 불가
+  const lee = matchStudent(s, "이서연", "7급 공무원");
+  assert.equal(lee.status, "ambiguous");
+  assert.equal(lee.candidates.length, 2);
+  // 3차: 학번으로 구분 (소문자여도 됨)
+  const no27 = s.students.find((x) => x.id === "s27").studentNo;
+  const r = matchStudent(s, "이서연", `7급 공무원 ${no27.toLowerCase()}`);
+  assert.equal(r.student.id, "s27");
+  assert.equal(r.steps.length, 2); // 1차 이름 + 3차 학번 (시험은 걸러내지 못해 기록 안 됨)
+  assert.equal(matchStudent(s, "박서준", "4층").student.id, "s31");
+  assert.equal(matchStudent(s, "김 민준", s.students[0].studentNo).student.id, "s01");
   assert.equal(matchStudent(s, "홍길동").status, "none");
+  // 명단의 동명이인 쌍 6개
+  const count = {};
+  s.students.forEach((x) => (count[x.name] = (count[x.name] || 0) + 1));
+  assert.equal(Object.values(count).filter((n) => n > 1).length, 6);
 });
 
 test("학생 40명: 학번 형식, 숫자 중복 없음, 층별 20명", () => {

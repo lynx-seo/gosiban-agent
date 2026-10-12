@@ -19,12 +19,12 @@ export const TOOL_DECLARATIONS = [
     type: "function",
     name: "find_student",
     description:
-      "이름으로 학생을 찾는다. 동명이인이면 시험 유형이나 학번(hint)으로 구분한다. 결과가 ambiguous나 none이면 추측하지 말고 flag_for_review로 넘긴다.",
+      "학생을 찾는다. 1차 이름, 2차 시험 유형, 3차 학번 순서로 구분한다. hint에 사용자가 말한 시험 유형·학번·층을 띄어쓰기로 모두 넣는다. 결과가 ambiguous면 추측하지 말고, 사용자에게 아직 모르는 정보(시험 유형 → 학번 순)를 물어본다.",
     parameters: {
       type: "object",
       properties: {
         name: { type: "string", description: "학생 이름" },
-        hint: { type: "string", description: "선택. 시험 유형(예: 변리사), 학번(예: D123456), 또는 층(예: 3층)" },
+        hint: { type: "string", description: "선택. 시험 유형, 학번, 층을 띄어쓰기로 여러 개 넣을 수 있음 (예: '7급 공무원 F367104', '변리사', '4층')" },
       },
       required: ["name"],
     },
@@ -122,7 +122,7 @@ export function systemPrompt(state) {
     `현재 정산 주: ${cur} (${weekLabel(cur)}). 기록된 주: ${sortedWeeks(state).join(", ")}.`,
     "원칙:",
     "1. 금액은 절대 직접 계산하거나 지어내지 말고 도구 결과의 숫자만 쓴다.",
-    "2. 학생은 항상 find_student로 먼저 찾는다. 동명이인을 구분할 정보가 없으면 추측하지 말고 flag_for_review를 쓴다.",
+    "2. 학생은 항상 find_student로 먼저 찾는다. 동명이인이면 추측하지 말고 작업을 멈춘 뒤, 사용자에게 시험 유형을 묻고 그래도 겹치면 학번을 묻는다. 후보의 학번은 사용자에게 먼저 알려주지 않는다. 사용자가 답을 모르면 flag_for_review로 넘긴다.",
     "3. 메일은 초안까지만 만든다. 발송은 사람이 승인한다. 이메일 주소는 쓰지 않는다.",
     "4. '정산해줘' 요청이면: get_week_summary → 경고 대상마다 create_mail_draft(kind=경고) → 판독 불가 칸이 있으면 flag_for_review → 결과 보고.",
     "5. 공결증/사전고지 반영 요청이면: find_student → apply_exemption → needs_correction_mail이 true면 create_mail_draft(kind=정정) → 결과 보고.",
@@ -169,12 +169,16 @@ export const TOOL_IMPL = {
   find_student(state, { name, hint }) {
     const m = matchStudent(state, name, hint);
     const brief = (s) => ({ id: s.id, name: s.name, exam: s.exam, student_no: s.studentNo, place: `${s.floor}층 ${s.seat}번` });
-    if (m.status === "ok") return { status: "ok", student: brief(m.student) };
-    if (m.status === "none") return { status: "none", message: `'${name}' 학생이 명단에 없습니다.` };
+    if (m.status === "ok") return { status: "ok", student: brief(m.student), filtering: m.steps };
+    if (m.status === "none") return { status: "none", message: `'${name}' 학생이 명단에 없습니다.`, filtering: m.steps };
+    const sameExam = new Set(m.candidates.map((c) => c.exam)).size === 1;
     return {
       status: "ambiguous",
-      message: "동명이인입니다. 시험 유형, 학번, 층 중 하나가 없으면 구분할 수 없습니다.",
-      candidates: m.candidates.map(brief),
+      filtering: m.steps,
+      message: sameExam
+        ? `동명이인 ${m.candidates.length}명이 시험 유형까지 같습니다. 사용자에게 학번을 물어보세요.`
+        : `동명이인 ${m.candidates.length}명입니다. 사용자에게 어떤 시험을 준비하는 학생인지 먼저 물어보세요.`,
+      candidates: m.candidates.map((c) => ({ name: c.name, exam: c.exam, place: `${c.floor}층 ${c.seat}번` })),
     };
   },
 
