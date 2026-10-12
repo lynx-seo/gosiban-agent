@@ -116,7 +116,7 @@ function render() {
     a.classList.toggle("active", a.dataset.view === v);
     if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  document.title = `${VIEWS[v]} | 고시반 출결 Agent`;
+  document.title = `${VIEWS[v]} | 미래인재센터 출결관리`;
   fillWeekSelect();
   updateCounts();
   ({ dashboard: renderDashboard, seats: renderSeats, scan: renderScan, agent: renderAgent, approval: renderApproval, settings: renderSettings })[v]();
@@ -735,6 +735,7 @@ function renderSettings() {
 // ---------- 관리자 로그인 ----------
 function lockedShell(on) {
   document.body.classList.toggle("locked", on);
+  if (on) document.title = "로그인 | 미래인재센터 출결관리";
 }
 
 function showLogin(message = "") {
@@ -742,7 +743,7 @@ function showLogin(message = "") {
   lockedShell(true);
   $("#view").innerHTML = `
     <section class="login">
-      <h1 class="page-title">고시반 출결 Agent</h1>
+      <h1 class="page-title">관리자 로그인</h1>
       <p class="lead">학생 개인정보를 다루는 시스템이라, 관리자만 들어올 수 있어요.</p>
       <form id="login-form" class="login-form">
         <label class="field">관리자 아이디<input type="text" id="l-id" autocomplete="username" required autofocus /></label>
