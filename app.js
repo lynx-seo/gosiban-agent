@@ -205,7 +205,6 @@ function renderDashboard() {
         </thead>
         <tbody>${rows}</tbody>
       </table></div>
-      <p class="sheet-note">벌금은 규칙대로 코드가 계산해요. 칸에 마우스를 올리면 날짜와 사유가 보여요.</p>
     </section>`;
   document.querySelectorAll("[data-floor]").forEach((b) => b.addEventListener("click", () => { dashFloor = Number(b.dataset.floor); renderDashboard(); }));
   $("#run-settle").addEventListener("click", () => {
@@ -297,9 +296,9 @@ function renderSeats() {
 
   let body = "";
   if (weekend) {
-    body = `<div class="empty">주말은 출결 체크가 없어요. 월~금 날짜를 골라 주세요.</div>`;
+    body = `<div class="empty">주말은 출결 없음</div>`;
   } else if (!w) {
-    body = `<div class="empty">${weekLabel(week)} 출결 기록이 아직 없어요.<br/>종이 출결표 사진을 읽거나, 빈 출결표를 만들어 화면에서 바로 체크하세요.<br/><br/>
+    body = `<div class="empty">${weekLabel(week)} 출결 기록 없음<br/><br/>
       <div class="btn-row" style="justify-content:center"><a class="btn btn-primary" href="#scan">출결표 사진 읽기</a><button class="btn" id="seat-create">빈 출결표 만들기</button></div></div>`;
   } else {
     const counts = { O: 0, X: 0, E: 0, "?": 0, "-": 0 };
@@ -311,12 +310,11 @@ function renderSeats() {
         ${counts["?"] ? `<span class="sum-q"><b>${counts["?"]}</b>명 확인 필요</span>` : ""}
       </div>
       ${roomHtml(roster, w, week, day, { period })}
-      <p class="sheet-note">좌석을 누르면 ${periodNames[period]} 기록이 출석 → 결석 → 확인 필요 순서로 바뀌고 바로 저장돼요. 벌금도 바로 다시 계산돼요.</p>`;
+      <p class="sheet-note">좌석 클릭: 출석, 결석, 확인 필요 순으로 변경</p>`;
   }
 
   $("#view").innerHTML = `
     <h1 class="page-title">당일 좌석 출결</h1>
-    <p class="lead">종이 출결표와 같은 좌석 배치도로 그날 출결을 보고, 좌석을 눌러 바로 고칠 수 있어요.</p>
     <div class="seat-bar">
       <label class="field">날짜<input type="date" id="seat-date" value="${date}" /></label>
       <div class="field">층<div class="seg" role="group" aria-label="층 선택">${[3, 4].map((f) => `<button class="${floor === f ? "on" : ""}" data-sfloor="${f}" aria-pressed="${floor === f}">${f}층</button>`).join("")}</div></div>
@@ -442,28 +440,27 @@ function renderScan() {
 
   $("#view").innerHTML = `
     <h1 class="page-title">출결표 사진 읽기</h1>
-    <p class="lead">좌석 배치도 모양 종이 출결표를 찍어 올리면 AI가 좌석마다 아침·점심·저녁 체크를 읽어요. 원본과 비교해 틀린 칸만 눌러 고친 뒤 확정하세요.</p>
-    <div class="notice">무료 Gemini는 보낸 내용이 학습에 쓰일 수 있어요. 시연에는 <b>가짜 이름으로 만든 출결표</b>만 사용하세요. <a href="form.html" target="_blank">시험용 출결표 인쇄하기</a></div>
     <div class="panel">
       <div class="form-row">
         <label class="field">출결표 날짜<input type="date" id="scan-date" value="${scan.date}" /></label>
         <div class="field">층<div class="seg" role="group" aria-label="층 선택">${[3, 4].map((f) => `<button class="${scan.floor === f ? "on" : ""}" data-scfloor="${f}" aria-pressed="${scan.floor === f}">${f}층</button>`).join("")}</div></div>
         ${exists || d ? "" : `<label class="field">이번 주 청소 있음?<select id="scan-clean"><option value="1" ${scan.cleaning ? "selected" : ""}>예</option><option value="0" ${scan.cleaning ? "" : "selected"}>아니요</option></select></label>`}
         <label class="field">출결표 사진<input type="file" id="scan-file" accept="image/*" /></label>
+        <a class="btn-text" href="form.html" target="_blank">출결표 양식 인쇄</a>
         <button class="btn btn-primary" id="scan-run" ${scan.image && !scan.busy && !weekend ? "" : "disabled"}>${scan.busy ? `<span class="spinner"></span>읽는 중` : "AI로 읽기"}</button>
       </div>
-      ${weekend ? `<div class="notice">주말은 출결 체크가 없어요. 월~금 날짜를 골라 주세요.</div>` : ""}
+      ${weekend ? `<div class="notice">주말은 출결 없음</div>` : ""}
       ${scan.error ? `<div class="notice">${esc(scan.error)}</div>` : ""}
-      ${scan.issues.length || scan.notes ? `<div class="notice"><b>자동 검사에서 찾은 문제, 원본과 꼭 비교하세요</b><ul>${scan.issues.map((t) => `<li>${esc(t)}</li>`).join("")}${scan.notes ? `<li>AI 메모: ${esc(scan.notes)}</li>` : ""}</ul></div>` : ""}
-      ${scan.readKeys.length ? `<p class="small">아직 저장 안 한 읽기 결과: ${scan.readKeys.map(esc).join(", ")}. 같은 주라면 여러 장을 읽은 뒤 한 번에 확정할 수 있어요.</p>` : ""}
+      ${scan.issues.length || scan.notes ? `<div class="notice"><b>원본과 비교 필요</b><ul>${scan.issues.map((t) => `<li>${esc(t)}</li>`).join("")}${scan.notes ? `<li>AI 메모: ${esc(scan.notes)}</li>` : ""}</ul></div>` : ""}
+      ${scan.readKeys.length ? `<p class="small">저장 전: ${scan.readKeys.map(esc).join(", ")}</p>` : ""}
     </div>
-    <div class="panel"><h3>원본 사진</h3><div class="photo-box">${scan.image ? `<img src="${scan.image}" alt="출결표 사진" />` : `<span class="small">아직 사진이 없어요</span>`}</div></div>
+    <div class="panel"><h3>원본 사진</h3><div class="photo-box">${scan.image ? `<img src="${scan.image}" alt="출결표 사진" />` : `<span class="small">사진 없음</span>`}</div></div>
     <section class="sheet">
       <div class="sheet-head"><h2>${scan.floor}층, ${weekend ? scan.date : slotDate(week, day * 3)} 읽은 결과</h2>${d ? `<span class="tag ${qCount ? "tag-yellow" : "tag-blue"}">확인 필요 칸 ${qCount}개</span>` : ""}</div>
       ${d ? `${roomHtml(roster, d, week, day, { pipButtons: true })}
-        <p class="sheet-note">아·점·저 칸을 누르면 출석 → 결석 → 확인 필요 순서로 바뀌어요. 확인 필요로 남은 칸은 벌금에서 빠지고 따로 표시돼요.</p>
-        <div class="btn-row" style="margin-top:16px"><button class="btn btn-dark" id="scan-save">확정하고 저장</button>${exists ? `<span class="small">${weekLabel(week)} 기존 기록에 이 결과를 덮어써요</span>` : ""}</div>`
-      : `<div class="empty">사진을 올리고 'AI로 읽기'를 누르면 좌석 배치도로 결과가 나와요.</div>`}
+        <p class="sheet-note">칸 클릭: 출석, 결석, 확인 필요 순으로 변경</p>
+        <div class="btn-row" style="margin-top:16px"><button class="btn btn-dark" id="scan-save">확정하고 저장</button>${exists ? `<span class="small">기존 기록에 덮어씀</span>` : ""}</div>`
+      : `<div class="empty">읽은 결과 없음</div>`}
     </section>`;
 
   $("#scan-date").addEventListener("change", (e) => {
@@ -498,7 +495,7 @@ function renderScan() {
     state.weeks[week] = d;
     state.settings.currentWeek = week;
     save(`출결표 사진 확정: ${scan.readKeys.join(", ") || weekLabel(week)}`);
-    toast(`${scan.readKeys.join(", ") || weekLabel(week)} 출결을 저장했어요. 벌금이 바로 계산됐어요.`);
+    toast(`${scan.readKeys.join(", ") || weekLabel(week)} 출결 저장`);
     seatView = { date: scan.date, floor: scan.floor, period: 0 };
     scan = null;
     location.hash = "#seats";
@@ -544,7 +541,7 @@ function renderChatLog() {
     if (m.role === "error") return `<div class="step err">${esc(m.text)}</div>`;
     return `<details class="step"><summary>도구 사용: <b>${esc(TOOL_NAMES[m.name] || m.name)}</b> ${m.result?.error ? "· 오류" : ""}</summary><pre>입력 ${esc(JSON.stringify(m.args, null, 1))}\n결과 ${esc(JSON.stringify(m.result, null, 1))}</pre></details>`;
   }).join("") + (chat.busy ? `<div class="step"><span class="spinner"></span>Agent가 일하는 중…</div>` : "")
-    : `<div class="empty">무엇을 처리할지 말로 시켜 보세요. Agent가 필요한 도구를 스스로 골라 써요.</div>`;
+    : "";
   box.scrollTop = box.scrollHeight;
 }
 
@@ -583,7 +580,6 @@ function renderAgent() {
   const pending = state.drafts.filter((d) => d.status === "승인 대기").length;
   $("#view").innerHTML = `
     <h1 class="page-title">Agent에게 시키기</h1>
-    <p class="lead">자연어로 지시하면 Agent가 학생 찾기, 출결 조회, 면제 처리, 메일 초안 작성 같은 도구를 스스로 골라 실행해요.</p>
     <div class="panel">
       <div class="examples">${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
       <div class="chat" id="chat"></div>
@@ -594,7 +590,7 @@ function renderAgent() {
           <button class="btn" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화</button>
         </div>
       </div>
-      ${pending ? `<p class="small" style="margin-top:12px">승인 대기 메일 ${pending}건이 있어요. <a href="#approval">승인하러 가기</a></p>` : ""}
+      ${pending ? `<p class="small" style="margin-top:12px"><a href="#approval">승인 대기 메일 ${pending}건</a></p>` : ""}
     </div>`;
   renderChatLog();
   const ta = $("#chat-text");
@@ -637,11 +633,10 @@ function renderApproval() {
         <button class="btn btn-danger" data-act="reject">반려</button>
       </div>
     </div>`;
-  }).join("") : `<div class="empty">승인 대기 중인 메일이 없어요. 대시보드에서 '이번 주 정산 실행'을 눌러 보세요.</div>`;
+  }).join("") : `<div class="empty">승인 대기 메일 없음</div>`;
 
   $("#view").innerHTML = `
     <h1 class="page-title">승인 대기</h1>
-    <p class="lead">Agent가 만든 메일 초안이에요. 이메일 주소는 명단에서 코드가 붙였고, 본문의 금액은 코드 계산과 자동으로 대조했어요. 자동 발송은 하지 않아요.</p>
     ${reviews.length ? `<div class="panel"><h3>사람 확인 필요 (${reviews.length})</h3>
       <div class="table-wrap"><table><tbody>${reviews.map((r) => `<tr><td style="width:160px">${esc(r.sid ? displayName(studentOf(r.sid)) : "-")}</td><td>${esc(r.note)}</td><td style="width:90px"><button class="btn" data-review="${r.id}">해결</button></td></tr>`).join("")}</tbody></table></div></div>` : ""}
     <div class="panel"><h3>메일 초안 (${drafts.length})</h3>${draftHtml}</div>
@@ -679,7 +674,6 @@ function renderSettings() {
   const st = state.settings;
   $("#view").innerHTML = `
     <h1 class="page-title">설정과 명단</h1>
-    <p class="lead">벌금 규칙과 경고 기준을 바꿀 수 있어요. 데이터는 이 브라우저에 저장돼요.</p>
     <div class="panel">
       <h3>벌금 규칙</h3>
       <div class="form-row">
@@ -691,7 +685,7 @@ function renderSettings() {
     </div>
     <div class="panel">
       <h3>메일 머리말과 맺음말</h3>
-      <p class="small">AI가 쓴 안내 내용 앞뒤에 항상 이 문장이 붙어요. 바꾸면 승인 대기 중인 초안에도 바로 적용돼요.</p>
+      
       <div class="mail-tpl">
         <label class="field">머리말<input type="text" id="m-greet" value="${esc(st.mailGreeting)}" /></label>
         <label class="field">맺음말 (경고 메일)<textarea id="m-close" rows="3">${esc(st.mailClosing)}</textarea></label>
@@ -700,8 +694,8 @@ function renderSettings() {
       </div>
     </div>
     <div class="panel">
-      <div class="panel-head"><h3>학생 명단, 가짜 데이터 ${state.students.length}명</h3>
-        <div class="btn-row"><button class="btn" id="s-export">데이터 내보내기(JSON)</button><button class="btn btn-danger" id="s-reset">시연 데이터로 초기화</button></div></div>
+      <div class="panel-head"><h3>학생 명단 (${state.students.length}명)</h3>
+        <div class="btn-row"><button class="btn" id="s-export">데이터 내보내기(JSON)</button><button class="btn btn-danger" id="s-reset">데이터 초기화</button></div></div>
       <div class="table-wrap"><table><thead><tr><th>자리</th><th>이름</th><th>학번</th><th>시험</th><th>이메일</th></tr></thead>
       <tbody>${state.students.map((s) => `<tr><td>${placeLabel(s)}</td><td>${esc(s.name)}</td><td>${esc(s.studentNo)}</td><td>${esc(s.exam)}</td><td>${esc(s.email)}</td></tr>`).join("")}</tbody></table></div>
     </div>`;
@@ -709,14 +703,14 @@ function renderSettings() {
     st.finePerAbsence = Number($("#s-abs").value) || 0;
     st.finePerCleaning = Number($("#s-clean").value) || 0;
     st.warnMin = Number($("#s-warn").value) || 0;
-    save(); toast("규칙을 저장했어요. 벌금이 다시 계산됐어요.");
+    save(); toast("규칙 저장");
   });
   $("#m-save").addEventListener("click", () => {
     st.mailGreeting = $("#m-greet").value.trim();
     st.mailClosing = $("#m-close").value.trim();
     st.mailClosingFix = $("#m-close-fix").value.trim();
     for (const d of state.drafts) if (d.status === "승인 대기") d.body = wrapMailBody(st, d.kind, d.body);
-    save(); toast("저장했어요. 승인 대기 중인 초안에도 적용했어요.");
+    save(); toast("머리말·맺음말 저장");
   });
   $("#s-export").addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -726,9 +720,9 @@ function renderSettings() {
     a.click();
   });
   $("#s-reset").addEventListener("click", () => {
-    if (!confirm("모든 기록을 지우고 시연용 데이터로 되돌릴까요?")) return;
+    if (!confirm("모든 출결·메일 기록을 처음 상태로 되돌릴까요?")) return;
     state = buildSeedState(); resetChat(); scan = null;
-    save(); render(); toast("시연 데이터로 초기화했어요.");
+    save(); render(); toast("초기화 완료");
   });
 }
 
@@ -744,14 +738,13 @@ function showLogin(message = "") {
   $("#view").innerHTML = `
     <section class="login">
       <h1 class="page-title">관리자 로그인</h1>
-      <p class="lead">학생 개인정보를 다루는 시스템이라, 관리자만 들어올 수 있어요.</p>
       <form id="login-form" class="login-form">
         <label class="field">관리자 아이디<input type="text" id="l-id" autocomplete="username" required autofocus /></label>
         <label class="field">비밀번호<input type="password" id="l-pw" autocomplete="current-password" required /></label>
         <p class="login-msg" id="l-msg" role="alert">${esc(message)}</p>
         <button class="btn btn-primary" type="submit" id="l-btn">로그인</button>
       </form>
-      <p class="small">비밀번호를 5번 틀리면 10분 동안 잠겨요.</p>
+      <p class="small">5회 실패 시 10분 잠금</p>
     </section>`;
   $("#login-form").addEventListener("submit", async (e) => {
     e.preventDefault();

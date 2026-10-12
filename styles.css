@@ -281,3 +281,6 @@ body.locked .band-inner { justify-content: center; padding-bottom: 18px; }
 .login-form .btn-primary { background: var(--yellow); border-color: var(--yellow); color: #000; }
 .login-form .btn-primary:hover { background: #e0d400; border-color: #e0d400; }
 .login-form .btn-primary:disabled { opacity: 0.6; }
+.btn-text { align-self: center; font-size: 14px; font-weight: 600; }
+.login-form { margin-top: 20px; }
+.page-title { margin-bottom: 24px; }
