@@ -110,7 +110,10 @@ test("기타 도우미", () => {
   assert.deepEqual(extractJson('```json\n{"a":1}\n```'), { a: 1 });
   assert.equal(checkDraftAmounts("이번 주 7,000원, 누적 17,000원", [7000, 17000]).ok, true);
   assert.equal(checkDraftAmounts("이번 주 7,000원", [7000, 17000]).ok, false);
-  assert.equal(weekLabel("2026-09-28"), "9/28~10/2 주");
+  assert.equal(weekLabel("2026-09-28"), "10월 1주차 (9/28~10/2)");
+  assert.equal(weekLabel("2026-08-31"), "9월 1주차 (8/31~9/4)");
+  assert.equal(weekLabel("2026-09-14"), "9월 3주차 (9/14~9/18)");
+  assert.equal(weekLabel("2026-09-21"), "9월 4주차 (9/21~9/25)");
   assert.equal(mondayOf("2026-10-01"), "2026-09-28");
 });
 

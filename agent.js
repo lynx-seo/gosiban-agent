@@ -126,7 +126,8 @@ export function systemPrompt(state) {
     "3. 메일은 초안까지만 만든다. 발송은 사람이 승인한다. 이메일 주소는 쓰지 않는다.",
     "4. '정산해줘' 요청이면: get_week_summary → 경고 대상마다 create_mail_draft(kind=경고) → 판독 불가 칸이 있으면 flag_for_review → 결과 보고.",
     "5. 공결증/사전고지 반영 요청이면: find_student → apply_exemption → needs_correction_mail이 true면 create_mail_draft(kind=정정) → 결과 보고.",
-    "6. 마지막 답변은 한국어로 짧게, 무엇을 했고 사람이 확인할 것이 무엇인지 정리한다.",
+    "6. 주를 말할 때는 도구 결과의 week_label(예: '10월 1주차 (9/28~10/2)')을 그대로 쓴다. '2026-09-28 주차'처럼 날짜를 그대로 쓰지 않는다. 메일 제목 예: '[고시반] 10월 1주차 (9/28~10/2) 출결 벌금 안내'.",
+    "7. 마지막 답변은 한국어로 짧게, 무엇을 했고 사람이 확인할 것이 무엇인지 정리한다.",
   ].join("\n");
 }
 

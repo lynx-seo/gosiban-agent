@@ -32,10 +32,19 @@ export function slotDate(week, slot) {
   const d = parseDate(iso);
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DAYS[Math.floor(slot / 3)]})`;
 }
-export function weekLabel(week) {
+// "N월 M주차": 그 주의 목요일이 속한 달 기준 (8/31~9/4 → 9월 1주차, 9/28~10/2 → 10월 1주차)
+export function weekOfMonth(week) {
+  const thu = parseDate(addDays(week, 3));
+  return { month: thu.getUTCMonth() + 1, nth: Math.ceil(thu.getUTCDate() / 7) };
+}
+export function weekRange(week) {
   const s = parseDate(week);
   const e = parseDate(addDays(week, 4));
-  return `${s.getUTCMonth() + 1}/${s.getUTCDate()}~${e.getUTCMonth() + 1}/${e.getUTCDate()} 주`;
+  return `${s.getUTCMonth() + 1}/${s.getUTCDate()}~${e.getUTCMonth() + 1}/${e.getUTCDate()}`;
+}
+export function weekLabel(week) {
+  const { month, nth } = weekOfMonth(week);
+  return `${month}월 ${nth}주차 (${weekRange(week)})`;
 }
 export const won = (n) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
 
