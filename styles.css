@@ -276,3 +276,8 @@ input:disabled { background: var(--gray-1); color: var(--gray-4); }
 .mail-tpl textarea { min-height: 0; }
 /* 로그인 화면에서는 제목을 가운데로 */
 body.locked .band-inner { justify-content: center; padding-bottom: 18px; }
+
+/* 로그인 버튼: Wow Golden Yellow + 검은 글씨 */
+.login-form .btn-primary { background: var(--yellow); border-color: var(--yellow); color: #000; }
+.login-form .btn-primary:hover { background: #e0d400; border-color: #e0d400; }
+.login-form .btn-primary:disabled { opacity: 0.6; }
