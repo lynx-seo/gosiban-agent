@@ -257,6 +257,13 @@ export const TOOL_IMPL = {
   create_mail_draft(state, { student_id, week, kind, subject, body }) {
     const s = getStudent(state, student_id);
     const wk = resolveWeek(state, week);
+    // 날짜를 '2026-09-28'처럼 그대로 쓰면 초안을 받지 않고 다시 쓰게 해요
+    if (/\d{4}-\d{1,2}-\d{1,2}/.test(`${subject} ${body}`)) {
+      return {
+        created: false,
+        error: `제목이나 본문에 '2026-09-28' 같은 날짜 형식이 있습니다. 주는 '${weekLabel(wk)}'처럼, 날짜는 '9/30(수)'처럼 바꿔서 다시 create_mail_draft를 호출하세요.`,
+      };
+    }
     const r = studentWeek(state, s.id, wk);
     const cum = cumulativeTotal(state, s.id, wk);
     const check = kind === "경고" ? checkDraftAmounts(body, [r.total, cum]) : checkDraftAmounts(body, [r.total]);

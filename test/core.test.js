@@ -133,6 +133,16 @@ test("도구: 공결증 반영 → 이미 승인된 주면 정정 필요 표시"
   assert.ok(bad.error);
 });
 
+test("메일 초안: '2026-09-28' 같은 날짜 형식은 거절하고 다시 쓰게 합니다", () => {
+  const s = buildSeedState();
+  const bad = executeTool(s, "create_mail_draft", { student_id: "s06", week: "2026-09-28", kind: "경고", subject: "안내", body: "2026-09-28 주차 벌금 7,000원, 누적 17,000원" });
+  assert.equal(bad.created, false);
+  assert.ok(bad.error.includes("10월 1주차 (9/28~10/2)"));
+  const ok = executeTool(s, "create_mail_draft", { student_id: "s06", week: "2026-09-28", kind: "경고", subject: "[고시반] 10월 1주차 (9/28~10/2) 안내", body: "9/28(월) 점심 결석. 이번 주 7,000원, 누적 17,000원" });
+  assert.equal(ok.created, true);
+  assert.equal(ok.amount_check, "일치");
+});
+
 // Gemini 대신 정해진 순서로 답하는 가짜 모델로 Agent 반복 흐름을 시험합니다.
 test("Agent 반복: 학생 찾기 → 면제 → 정정 메일 초안 → 최종 답변", async () => {
   const s = buildSeedState();
