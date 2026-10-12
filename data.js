@@ -1,0 +1,143 @@
+// 시연용 가짜 데이터입니다. 실제 학생 정보는 절대 넣지 마세요.
+// 이메일은 테스트 전용 도메인(example.com)을 사용합니다.
+
+// 학번은 'D 또는 F' + 숫자 6자리. 알파벳과 숫자 모두 무작위지만, 숫자 6자리는 서로 겹치지 않아요.
+// 매번 같은 시연 데이터가 나오도록 고정된 씨앗값(seed)으로 무작위 값을 만듭니다.
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const NAMES = [
+  // 3층 20명
+  "김민준", "김민준", "이서연", "박지호", "최유나", "정도윤", "한지민", "오태윤", "윤하린", "장민서",
+  "임가온", "송다은", "강하준", "조예린", "신우진", "문채원", "배준혁", "홍서윤", "권도현", "유지안",
+  // 4층 20명
+  "구본우", "나예준", "도윤서", "마지훈", "방서현", "선우진", "양하람", "엄지후", "여도하", "연수빈",
+  "염태준", "왕지유", "우현서", "원시온", "육나연", "은재윤", "이도경", "이서진", "인하율", "주민규",
+];
+export const PER_FLOOR = 20;
+
+// 층마다 같은 좌석 배치 (종이 출결표와 화면이 같은 모양). [열, 행], 9열 × 6행, 2행은 통로
+export const SEAT_LAYOUT = {
+  1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [4, 1],
+  5: [6, 1], 6: [7, 1], 7: [8, 1], 8: [9, 1],
+  9: [1, 3], 10: [1, 4], 11: [1, 5], 12: [1, 6],
+  13: [4, 3], 14: [5, 3], 15: [4, 4], 16: [5, 4],
+  17: [7, 3], 18: [8, 3], 19: [7, 4], 20: [8, 4],
+};
+const EXAMS = ["5급 공채", "7급 공무원", "변리사", "공인노무사", "LEET", "CPA", "감정평가사", "세무사"];
+// 처음 12명은 시연 시나리오에 쓰여서 시험 유형을 고정해요 (동명이인 김민준 구분용)
+const FIXED_EXAMS = ["5급 공채", "변리사", "7급 공무원", "공인노무사", "LEET", "CPA", "5급 공채", "7급 공무원", "변리사", "공인노무사", "CPA", "LEET"];
+
+function buildStudents() {
+  const rand = seededRandom(20261001);
+  const used = new Set();
+  return NAMES.map((name, i) => {
+    let digits;
+    do {
+      digits = String(Math.floor(rand() * 1000000)).padStart(6, "0");
+    } while (used.has(digits));
+    used.add(digits);
+    const studentNo = (rand() < 0.5 ? "D" : "F") + digits;
+    const floor = i < PER_FLOOR ? 3 : 4;
+    const seat = (i % PER_FLOOR) + 1;
+    return {
+      id: `s${String(i + 1).padStart(2, "0")}`,
+      no: seat,
+      floor,
+      seat,
+      name,
+      studentNo,
+      exam: FIXED_EXAMS[i] || EXAMS[Math.floor(rand() * EXAMS.length)],
+      email: `${studentNo.toLowerCase()}@example.com`,
+    };
+  });
+}
+
+export const SEED_STUDENTS = buildStudents();
+
+// 칸 번호: (요일 0~4: 월~금) * 3 + (0 아침, 1 점심, 2 저녁)
+function buildWeek(start, cleaning, absences, cleaningMiss = [], unknown = {}) {
+  const att = {};
+  const clean = {};
+  for (const s of SEED_STUDENTS) {
+    const marks = Array(15).fill("O");
+    for (const slot of absences[s.id] || []) marks[slot] = "X";
+    for (const slot of unknown[s.id] || []) marks[slot] = "?";
+    att[s.id] = marks;
+    clean[s.id] = cleaning ? (cleaningMiss.includes(s.id) ? "X" : "O") : "-";
+  }
+  return { start, cleaning, att, clean };
+}
+
+export function buildSeedState() {
+  const weeks = {
+    "2026-09-14": buildWeek(
+      "2026-09-14",
+      true,
+      { s03: [2], s06: [7, 8], s10: [0], s23: [0, 1], s31: [14], s37: [5] },
+      ["s06", "s11", "s32"]
+    ),
+    "2026-09-21": buildWeek(
+      "2026-09-21",
+      false,
+      { s01: [9], s04: [3], s06: [12, 13, 14], s08: [5], s28: [6], s32: [0, 3] }
+    ),
+    "2026-09-28": buildWeek(
+      "2026-09-28",
+      true,
+      { s02: [8], s06: [1, 4], s09: [10, 11], s12: [6], s25: [2], s34: [9, 10, 11], s38: [13] },
+      ["s06", "s09", "s34"],
+      { s05: [3], s39: [7] }
+    ),
+  };
+
+  const exemptions = [
+    { id: "e1", sid: "s11", week: "2026-09-14", slot: "clean", type: "사전고지", reason: "가족 행사로 청소 불참 사전고지", createdAt: "2026-09-16T09:00:00+09:00" },
+    { id: "e2", sid: "s08", week: "2026-09-21", slot: 5, type: "사전고지", reason: "병원 진료 사전고지", createdAt: "2026-09-22T08:30:00+09:00" },
+  ];
+
+  // 지난주 경고 메일은 이미 승인(발송 완료)된 상태로 가정합니다.
+  const drafts = [
+    {
+      id: "d1", sid: "s04", week: "2026-09-21", kind: "경고", status: "승인됨",
+      subject: "[고시반] 9월 넷째 주 출결 벌금 안내",
+      body: "박지호 님, 9월 22일(화) 아침 출석이 무단 결석으로 확인되어 벌금 1,000원이 부과되었습니다. 이번 주 벌금 1,000원, 누적 벌금 1,000원입니다. 공결 사유가 있으면 공결증을 제출해 주세요.",
+      createdAt: "2026-09-27T10:00:00+09:00",
+    },
+    {
+      id: "d2", sid: "s06", week: "2026-09-21", kind: "경고", status: "승인됨",
+      subject: "[고시반] 9월 넷째 주 출결 벌금 안내",
+      body: "정도윤 님, 9월 25일(금) 하루 전체 출석이 무단 결석으로 확인되어 벌금 3,000원이 부과되었습니다. 누적 벌금은 10,000원입니다.",
+      createdAt: "2026-09-27T10:00:00+09:00",
+    },
+    {
+      id: "d3", sid: "s01", week: "2026-09-21", kind: "경고", status: "승인됨",
+      subject: "[고시반] 9월 넷째 주 출결 벌금 안내",
+      body: "김민준(5급 공채) 님, 9월 24일(목) 아침 출석이 무단 결석으로 확인되어 벌금 1,000원이 부과되었습니다.",
+      createdAt: "2026-09-27T10:00:00+09:00",
+    },
+  ];
+
+  return {
+    version: 1,
+    students: SEED_STUDENTS.map((s) => ({ ...s })),
+    weeks,
+    exemptions,
+    drafts,
+    reviews: [],
+    settings: {
+      finePerAbsence: 1000,
+      finePerCleaning: 5000,
+      warnMin: 1000,
+      currentWeek: "2026-09-28",
+    },
+  };
+}

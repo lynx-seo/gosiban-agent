@@ -1,0 +1,13 @@
+{
+  "name": "gosiban-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "고시반 출결·벌금 안내 AI Agent (Gemini + Vercel)",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

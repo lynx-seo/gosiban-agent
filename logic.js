@@ -1,0 +1,269 @@
+// 벌금 계산과 데이터 처리 규칙. LLM이 아니라 코드가 계산합니다.
+// 브라우저와 테스트(node)에서 함께 쓰는 순수 함수 모음입니다.
+
+export const DAYS = ["월", "화", "수", "목", "금"];
+export const PERIODS = ["아침", "점심", "저녁"];
+
+export const slotIndex = (day, period) => day * 3 + period;
+export const slotLabel = (slot) =>
+  slot === "clean" ? "청소" : `${DAYS[Math.floor(slot / 3)]} ${PERIODS[slot % 3]}`;
+
+export function parseDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+export function isoDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+export function addDays(iso, n) {
+  const d = parseDate(iso);
+  d.setUTCDate(d.getUTCDate() + n);
+  return isoDate(d);
+}
+export function mondayOf(iso) {
+  const d = parseDate(iso);
+  const dow = (d.getUTCDay() + 6) % 7; // 월=0
+  d.setUTCDate(d.getUTCDate() - dow);
+  return isoDate(d);
+}
+export function slotDate(week, slot) {
+  if (slot === "clean") return null;
+  const iso = addDays(week, Math.floor(slot / 3));
+  const d = parseDate(iso);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DAYS[Math.floor(slot / 3)]})`;
+}
+export function weekLabel(week) {
+  const s = parseDate(week);
+  const e = parseDate(addDays(week, 4));
+  return `${s.getUTCMonth() + 1}/${s.getUTCDate()}~${e.getUTCMonth() + 1}/${e.getUTCDate()} 주`;
+}
+export const won = (n) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
+
+export function sortedWeeks(state) {
+  return Object.keys(state.weeks).sort();
+}
+
+export function findExemption(state, sid, week, slot) {
+  return state.exemptions.find(
+    (e) => e.sid === sid && e.week === week && String(e.slot) === String(slot)
+  );
+}
+
+// 한 주의 학생 1명 벌금 계산
+export function studentWeek(state, sid, week) {
+  const w = state.weeks[week];
+  const { finePerAbsence, finePerCleaning } = state.settings;
+  const r = {
+    sid, week, absences: [], exempted: [], unknown: [],
+    cleaningMiss: false, cleaningExempt: false, cleaningUnknown: false,
+    absenceFine: 0, cleaningFine: 0, total: 0,
+  };
+  if (!w || !w.att[sid]) return r;
+  w.att[sid].forEach((mark, slot) => {
+    if (mark === "X") {
+      if (findExemption(state, sid, week, slot)) r.exempted.push(slot);
+      else r.absences.push(slot);
+    } else if (mark === "?") r.unknown.push(slot);
+  });
+  if (w.cleaning) {
+    const c = w.clean[sid];
+    if (c === "X") {
+      if (findExemption(state, sid, week, "clean")) r.cleaningExempt = true;
+      else r.cleaningMiss = true;
+    } else if (c === "?") r.cleaningUnknown = true;
+  }
+  r.absenceFine = r.absences.length * finePerAbsence;
+  r.cleaningFine = r.cleaningMiss ? finePerCleaning : 0;
+  r.total = r.absenceFine + r.cleaningFine;
+  return r;
+}
+
+export function cumulativeTotal(state, sid, uptoWeek) {
+  return sortedWeeks(state)
+    .filter((wk) => !uptoWeek || wk <= uptoWeek)
+    .reduce((sum, wk) => sum + studentWeek(state, sid, wk).total, 0);
+}
+
+export function weekSummary(state, week) {
+  const rows = state.students.map((s) => {
+    const r = studentWeek(state, s.id, week);
+    return { ...r, student: s, cumulative: cumulativeTotal(state, s.id, week) };
+  });
+  const warnMin = state.settings.warnMin;
+  return {
+    week,
+    exists: Boolean(state.weeks[week]),
+    cleaning: Boolean(state.weeks[week]?.cleaning),
+    rows,
+    totalFine: rows.reduce((a, r) => a + r.total, 0),
+    targets: rows.filter((r) => r.total >= warnMin && r.total > 0),
+    exemptedCount: rows.reduce((a, r) => a + r.exempted.length + (r.cleaningExempt ? 1 : 0), 0),
+    unknownCount: rows.reduce((a, r) => a + r.unknown.length + (r.cleaningUnknown ? 1 : 0), 0),
+  };
+}
+
+// 이름 대조: 이름으로 찾고, 동명이인이면 시험 유형/학번/층으로 구분, 그래도 모호하면 확인 필요
+export function matchStudent(state, name, hint = "") {
+  const clean = (t) => String(t || "").replace(/\s/g, "");
+  const cands = state.students.filter((s) => clean(s.name) === clean(name));
+  if (cands.length === 0) return { status: "none", candidates: [] };
+  if (cands.length === 1) return { status: "ok", student: cands[0], candidates: cands };
+  const h = clean(hint);
+  if (h) {
+    const narrowed = cands.filter(
+      (s) => clean(s.exam).includes(h) || h.includes(clean(s.exam)) || s.studentNo === h.toUpperCase() || h === `${s.floor}층`
+    );
+    if (narrowed.length === 1) return { status: "ok", student: narrowed[0], candidates: cands };
+  }
+  return { status: "ambiguous", candidates: cands };
+}
+
+export function weekHasApprovedMail(state, sid, week) {
+  return state.drafts.some((d) => d.sid === sid && d.week === week && d.status === "승인됨");
+}
+
+// 메일 본문에 코드가 계산한 금액이 정확히 들어 있는지 검사 (LLM 실수 방지)
+export function checkDraftAmounts(body, amounts) {
+  const text = String(body || "").replace(/\s/g, "");
+  const missing = amounts.filter((n) => {
+    const a = Number(n).toLocaleString("ko-KR") + "원";
+    const b = String(n) + "원";
+    return !(text.includes(a) || text.includes(b));
+  });
+  return { ok: missing.length === 0, missing };
+}
+
+export function newId(prefix) {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function blankWeek(state, week, cleaning) {
+  const att = {};
+  const clean = {};
+  for (const s of state.students) {
+    att[s.id] = Array(15).fill("O");
+    clean[s.id] = cleaning ? "O" : "-";
+  }
+  return { start: week, cleaning, att, clean };
+}
+
+export const studentsOnFloor = (state, floor) =>
+  floor ? state.students.filter((s) => s.floor === Number(floor)) : state.students;
+
+export const placeLabel = (s) => (s.floor ? `${s.floor}층 ${s.seat}번` : "");
+
+// 사진 인식 결과(JSON)를 명단과 대조해 출결 데이터로 바꿉니다.
+// 출결표는 층별로 한 장씩이라, 해당 층 학생 줄만 바꾸고 다른 층 기록은 그대로 둡니다.
+export function mergeVisionResult(state, week, cleaning, result, floor, base) {
+  const draft = base ? JSON.parse(JSON.stringify(base)) : blankWeek(state, week, cleaning);
+  draft.cleaning = cleaning;
+  for (const s of state.students) {
+    if (!draft.att[s.id]) draft.att[s.id] = Array(15).fill("O");
+    if (!cleaning) draft.clean[s.id] = "-";
+    else if (!draft.clean[s.id] || draft.clean[s.id] === "-") draft.clean[s.id] = "O";
+  }
+  const roster = studentsOnFloor(state, floor);
+  const issues = [];
+  const rows = Array.isArray(result?.rows) ? result.rows : [];
+  const seen = new Set();
+  const norm = (m) => {
+    const t = String(m ?? "").trim().toUpperCase();
+    if (["O", "○", "V", "✓", "출"].includes(t)) return "O";
+    if (["X", "×", "결"].includes(t)) return "X";
+    return "?";
+  };
+  const clean = (t) => String(t ?? "").replace(/\s/g, "");
+  for (const row of rows) {
+    let st = roster.find((s) => s.no === Number(row.no));
+    if (!st || (row.name && st.name !== clean(row.name))) {
+      const cands = roster.filter((s) => s.name === clean(row.name));
+      if (cands.length === 1) st = cands[0];
+      else {
+        issues.push(`'${row.name ?? "?"}' 줄을 명단과 맞추지 못했어요 (${cands.length ? "동명이인" : "이 층 명단에 없음"})`);
+        continue;
+      }
+    }
+    if (seen.has(st.id)) {
+      issues.push(`${st.name}(${st.no}번) 줄이 두 번 읽혔어요`);
+      continue;
+    }
+    seen.add(st.id);
+    const marks = Array.isArray(row.marks) ? row.marks : [];
+    if (marks.length !== 15) issues.push(`${st.name}: 출결 칸이 ${marks.length}개로 읽혔어요 (15개여야 함)`);
+    draft.att[st.id] = Array.from({ length: 15 }, (_, i) => (i < marks.length ? norm(marks[i]) : "?"));
+    if (cleaning) draft.clean[st.id] = row.clean == null ? "?" : norm(row.clean);
+  }
+  for (const s of roster) {
+    if (!seen.has(s.id)) {
+      issues.push(`${s.name}(${s.no}번) 줄을 사진에서 찾지 못했어요`);
+      draft.att[s.id] = Array(15).fill("?");
+      if (cleaning) draft.clean[s.id] = "?";
+    }
+  }
+  if (rows.length !== roster.length)
+    issues.unshift(`${floor ? `${floor}층 ` : ""}명단은 ${roster.length}명인데 사진에서 ${rows.length}줄을 읽었어요`);
+  return { week: draft, issues };
+}
+
+// 좌석 배치도 모양 종이 출결표(하루, 한 층) 사진 인식 결과를 그 날짜 칸에 넣습니다.
+// result = { seats: [{ seat: 1, name: "이름", marks: ["O","X","?"] }], notes }
+export function mergeSeatVision(state, date, floor, result, base, cleaning = false) {
+  const week = mondayOf(date);
+  const day = Math.round((parseDate(date) - parseDate(week)) / 864e5);
+  if (day < 0 || day > 4) throw new Error("월~금 날짜만 읽을 수 있어요.");
+  const draft = base ? JSON.parse(JSON.stringify(base)) : blankWeek(state, week, cleaning);
+  for (const s of state.students) {
+    if (!draft.att[s.id]) draft.att[s.id] = Array(15).fill("O");
+    if (draft.clean[s.id] == null) draft.clean[s.id] = draft.cleaning ? "O" : "-";
+  }
+  const roster = studentsOnFloor(state, floor);
+  const issues = [];
+  const entries = Array.isArray(result?.seats) ? result.seats : [];
+  const seen = new Set();
+  const norm = (m) => {
+    const t = String(m ?? "").trim().toUpperCase();
+    if (["O", "○", "V", "✓", "✔", "출"].includes(t)) return "O";
+    if (["X", "×", "✗", "결", "/"].includes(t)) return "X";
+    return "?";
+  };
+  const clean = (t) => String(t ?? "").replace(/\s/g, "");
+  for (const e of entries) {
+    let st = roster.find((s) => s.seat === Number(e.seat));
+    if (e.name && (!st || st.name !== clean(e.name))) {
+      const byName = roster.filter((s) => s.name === clean(e.name));
+      if (byName.length === 1) {
+        if (st) issues.push(`${e.seat}번 좌석 이름이 '${e.name}'로 읽혔어요. 명단상 ${byName[0].seat}번 자리라 그 자리로 넣었어요`);
+        st = byName[0];
+      } else if (!st) {
+        issues.push(`'${e.name ?? "?"}'(${e.seat ?? "?"}번)을 ${floor}층 명단과 맞추지 못했어요`);
+        continue;
+      } else {
+        issues.push(`${st.seat}번 좌석 이름이 '${e.name}'로 읽혔어요 (명단: ${st.name}). 자리 번호 기준으로 넣었어요`);
+      }
+    }
+    if (!st) { issues.push(`좌석 번호 '${e.seat}'를 찾지 못했어요`); continue; }
+    if (seen.has(st.id)) { issues.push(`${st.seat}번 ${st.name} 좌석이 두 번 읽혔어요`); continue; }
+    seen.add(st.id);
+    const marks = Array.isArray(e.marks) ? e.marks : [];
+    if (marks.length !== 3) issues.push(`${st.seat}번 ${st.name}: 체크 칸이 ${marks.length}개로 읽혔어요 (3개여야 함)`);
+    for (let p = 0; p < 3; p++) draft.att[st.id][day * 3 + p] = p < marks.length ? norm(marks[p]) : "?";
+  }
+  for (const s of roster) {
+    if (!seen.has(s.id)) {
+      issues.push(`${s.seat}번 ${s.name} 좌석을 사진에서 찾지 못했어요`);
+      for (let p = 0; p < 3; p++) draft.att[s.id][day * 3 + p] = "?";
+    }
+  }
+  if (entries.length !== roster.length)
+    issues.unshift(`${floor}층은 ${roster.length}석인데 사진에서 ${entries.length}석을 읽었어요`);
+  return { week: draft, weekStart: week, day, issues };
+}
+
+// LLM 답변에서 JSON만 뽑아냅니다.
+export function extractJson(text) {
+  const t = String(text || "").replace(/```(?:json)?/gi, "").trim();
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start < 0 || end < start) throw new Error("JSON을 찾지 못했어요");
+  return JSON.parse(t.slice(start, end + 1));
+}

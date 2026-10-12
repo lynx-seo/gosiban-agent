@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>시험용 출결표</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css" />
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    body { font-family: "Wanted Sans Variable", "Apple SD Gothic Neo", sans-serif; color: #111; margin: 24px; background: #fff; }
+    .tip { background: #eeeef0; border-left: 4px solid #1833DB; padding: 12px 16px; margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
+    .tip button { font: inherit; font-weight: 700; padding: 6px 14px; border: 1.5px solid #1833DB; background: #1833DB; color: #fff; border-radius: 2px; cursor: pointer; margin-left: 8px; }
+    .sheet { page-break-after: always; break-after: page; }
+    .sheet:last-child { page-break-after: auto; break-after: auto; }
+    .bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+    h1 { font-size: 22px; margin: 0; }
+    .meta { font-size: 14px; }
+    .meta span { display: inline-block; min-width: 120px; border-bottom: 1px solid #111; margin: 0 14px 0 6px; }
+    .room { position: relative; display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: auto 22px auto auto auto auto; gap: 6px; border: 2px solid #111; padding: 12px 12px 34px; }
+    .seat { border: 1.5px solid #111; padding: 5px 6px 6px; }
+    .top { display: flex; gap: 5px; align-items: baseline; }
+    .no { font-weight: 800; font-size: 16px; }
+    .name { font-weight: 700; font-size: 13px; }
+    .boxes { display: flex; gap: 4px; margin-top: 6px; }
+    .box { flex: 1; text-align: center; }
+    .box i { display: block; height: 24px; border: 1.5px solid #111; }
+    .box small { font-size: 10px; }
+    .aisle { grid-column: 1 / -1; grid-row: 2; text-align: center; font-size: 11px; color: #777; border-top: 1px dashed #999; }
+    .door { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); border-top: 4px solid #111; padding: 0 20px; font-size: 11px; }
+    .legend { margin-top: 8px; font-size: 12px; }
+    @media print { .tip { display: none; } body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="tip">
+    좌석 배치도 모양의 시험용 출결표예요. 하루에 층별로 한 장씩 써요. 가짜 이름이라 시연에 그대로 쓸 수 있어요.
+    인쇄해서 좌석마다 아·점·저 칸에 <b>출석은 O, 결석은 X</b>로 적고, 사진을 찍어 '출결표 사진 읽기'에 올려 보세요.
+    일부러 흐리게 쓰거나 칸을 비워 두면 AI가 '확인 필요'로 표시하는지도 시험해 볼 수 있어요.
+    <button onclick="window.print()">인쇄하기</button>
+  </div>
+  <div id="sheets"></div>
+  <script type="module">
+    import { SEED_STUDENTS, SEAT_LAYOUT } from "./data.js";
+    document.getElementById("sheets").innerHTML = [3, 4].map((floor) => `
+      <section class="sheet">
+        <div class="bar">
+          <h1>고시반 ${floor}층 출결표</h1>
+          <div class="meta">날짜<span></span>요일<span style="min-width:40px"></span>확인자<span></span></div>
+        </div>
+        <div class="room">
+          ${SEED_STUDENTS.filter((s) => s.floor === floor).map((s) => {
+            const [c, r] = SEAT_LAYOUT[s.seat];
+            return `<div class="seat" style="grid-column:${c};grid-row:${r}">
+              <div class="top"><span class="no">${s.seat}</span><span class="name">${s.name}</span></div>
+              <div class="boxes">${["아", "점", "저"].map((p) => `<div class="box"><i></i><small>${p}</small></div>`).join("")}</div>
+            </div>`;
+          }).join("")}
+          <div class="aisle">통로</div>
+          <div class="door">출입문</div>
+        </div>
+        <div class="legend">출석 O, 결석 X. 아=아침, 점=점심, 저=저녁.</div>
+      </section>`).join("");
+  </script>
+</body>
+</html>

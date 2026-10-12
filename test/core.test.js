@@ -1,0 +1,144 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildSeedState } from "../data.js";
+import {
+  studentWeek, cumulativeTotal, weekSummary, matchStudent,
+  mergeVisionResult, mergeSeatVision, extractJson, checkDraftAmounts, weekLabel, mondayOf,
+} from "../logic.js";
+import { runAgent, executeTool } from "../agent.js";
+
+test("벌금 계산: 결석 1회 1,000원, 청소 5,000원, 면제 제외", () => {
+  const s = buildSeedState();
+  // s06: 9/14 주 결석 2회 + 청소 불참 = 7,000
+  assert.equal(studentWeek(s, "s06", "2026-09-14").total, 7000);
+  // s11: 청소 불참했지만 사전고지 → 0
+  assert.equal(studentWeek(s, "s11", "2026-09-14").total, 0);
+  // s08: 9/21 결석 1회 사전고지 → 0
+  assert.equal(studentWeek(s, "s08", "2026-09-21").total, 0);
+  // s06 누적: 7,000 + 3,000 + (2,000 + 5,000) = 17,000
+  assert.equal(cumulativeTotal(s, "s06", "2026-09-28"), 17000);
+  assert.equal(cumulativeTotal(s, "s06", "2026-09-21"), 10000);
+});
+
+test("판독 불가(?) 칸은 벌금에 넣지 않고 따로 셉니다", () => {
+  const s = buildSeedState();
+  const r = studentWeek(s, "s05", "2026-09-28");
+  assert.equal(r.total, 0);
+  assert.deepEqual(r.unknown, [3]);
+  const sum = weekSummary(s, "2026-09-28");
+  assert.equal(sum.unknownCount, 2);
+  assert.deepEqual(sum.targets.map((t) => t.sid).sort(), ["s02", "s06", "s09", "s12", "s25", "s34", "s38"]);
+  assert.equal(studentWeek(s, "s34", "2026-09-28").total, 8000);
+});
+
+test("동명이인 대조", () => {
+  const s = buildSeedState();
+  assert.equal(matchStudent(s, "김민준").status, "ambiguous");
+  assert.equal(matchStudent(s, "김민준", "변리사").student.id, "s02");
+  assert.equal(matchStudent(s, "김 민준", s.students[0].studentNo.toLowerCase()).student.id, "s01");
+  assert.equal(matchStudent(s, "홍길동").status, "none");
+});
+
+test("학생 40명: 학번 형식, 숫자 중복 없음, 층별 20명", () => {
+  const s = buildSeedState();
+  assert.equal(s.students.length, 40);
+  assert.ok(s.students.every((x) => /^[DF]\d{6}$/.test(x.studentNo)));
+  assert.equal(new Set(s.students.map((x) => x.studentNo.slice(1))).size, 40);
+  assert.equal(s.students.filter((x) => x.floor === 3).length, 20);
+  assert.equal(s.students.filter((x) => x.floor === 4).length, 20);
+  assert.equal(new Set(s.students.map((x) => x.email)).size, 40);
+});
+
+test("사진 인식 결과 병합: 층별로 줄 누락과 칸 수 오류를 잡고 다른 층은 그대로 둡니다", () => {
+  const s = buildSeedState();
+  const base = s.weeks["2026-09-28"];
+  const floor4 = s.students.filter((x) => x.floor === 4);
+  const rows = floor4.slice(0, 19).map((st) => ({ no: st.seat, name: st.name, marks: Array(15).fill("O"), clean: "O" }));
+  rows[2].marks[4] = "X";
+  rows[3].marks = Array(14).fill("O");
+  const { week, issues } = mergeVisionResult(s, "2026-09-28", true, { rows }, 4, base);
+  assert.equal(week.att[floor4[2].id][4], "X");
+  assert.equal(week.att[floor4[3].id][14], "?");
+  assert.equal(week.att[floor4[19].id][0], "?");
+  assert.ok(issues.some((t) => t.includes("4층 명단은 20명인데 사진에서 19줄")));
+  // 3층 학생(s06) 기록은 바뀌지 않음
+  assert.deepEqual(week.att.s06, base.att.s06);
+});
+
+test("좌석 배치도 출결표 병합: 그날 그 층 칸만 바꾸고 문제를 알려줍니다", () => {
+  const s = buildSeedState();
+  const base = s.weeks["2026-09-28"];
+  const floor3 = s.students.filter((x) => x.floor === 3);
+  const seats = floor3.slice(0, 19).map((st) => ({ seat: st.seat, name: st.name, marks: ["O", "O", "O"] }));
+  seats[2].marks = ["X", "?", "O"];
+  seats[4].marks = ["O", "O"];
+  seats[6].name = floor3[7].name; // 7번 칸 이름이 8번 학생 이름으로 읽힘
+  const r = mergeSeatVision(s, "2026-09-30", 3, { seats }, base);
+  assert.equal(r.weekStart, "2026-09-28");
+  assert.equal(r.day, 2);
+  const id3 = floor3[2].id;
+  assert.deepEqual(r.week.att[id3].slice(6, 9), ["X", "?", "O"]);
+  assert.equal(r.week.att[floor3[4].id][8], "?");
+  assert.deepEqual(r.week.att[floor3[19].id].slice(6, 9), ["?", "?", "?"]);
+  assert.ok(r.issues.some((t) => t.includes("3층은 20석인데 사진에서 19석")));
+  assert.ok(r.issues.some((t) => t.includes("7번 좌석 이름이")));
+  // 다른 요일(월요일)은 그대로
+  assert.deepEqual(r.week.att.s06.slice(0, 3), base.att.s06.slice(0, 3));
+  // 4층은 그대로
+  assert.deepEqual(r.week.att.s34, base.att.s34);
+  assert.throws(() => mergeSeatVision(s, "2026-10-03", 3, { seats }, base));
+});
+
+test("기타 도우미", () => {
+  assert.deepEqual(extractJson('```json\n{"a":1}\n```'), { a: 1 });
+  assert.equal(checkDraftAmounts("이번 주 7,000원, 누적 17,000원", [7000, 17000]).ok, true);
+  assert.equal(checkDraftAmounts("이번 주 7,000원", [7000, 17000]).ok, false);
+  assert.equal(weekLabel("2026-09-28"), "9/28~10/2 주");
+  assert.equal(mondayOf("2026-10-01"), "2026-09-28");
+});
+
+test("도구: 공결증 반영 → 이미 승인된 주면 정정 필요 표시", () => {
+  const s = buildSeedState();
+  const r = executeTool(s, "apply_exemption", {
+    student_id: "s04", week: "2026-09-21", day: "화", period: "아침", type: "공결증", reason: "병원",
+  });
+  assert.equal(r.applied, true);
+  assert.equal(r.week_fine_after, "0원");
+  assert.equal(r.needs_correction_mail, true);
+  const again = executeTool(s, "apply_exemption", {
+    student_id: "s04", week: "2026-09-21", day: "화", period: "아침", type: "공결증", reason: "병원",
+  });
+  assert.equal(again.applied, false);
+  const bad = executeTool(s, "get_attendance", { student_id: "s99" });
+  assert.ok(bad.error);
+});
+
+// Gemini 대신 정해진 순서로 답하는 가짜 모델로 Agent 반복 흐름을 시험합니다.
+test("Agent 반복: 학생 찾기 → 면제 → 정정 메일 초안 → 최종 답변", async () => {
+  const s = buildSeedState();
+  const script = [
+    { steps: [{ type: "thought", signature: "abc" }, { type: "function_call", id: "c1", name: "find_student", arguments: { name: "박지호" } }] },
+    { steps: [{ type: "function_call", id: "c2", name: "apply_exemption", arguments: { student_id: "s04", week: "2026-09-21", day: "화", period: "아침", type: "공결증", reason: "병원 진료" } }] },
+    { steps: [{ type: "function_call", id: "c3", name: "create_mail_draft", arguments: { student_id: "s04", week: "2026-09-21", kind: "정정", subject: "정정 안내", body: "공결증이 확인되어 이번 주 벌금이 0원으로 정정되었습니다." } }] },
+    { steps: [{ type: "model_output", content: [{ type: "text", text: "박지호 님 면제 반영하고 정정 메일 초안을 만들었어요." }] }] },
+  ];
+  const sent = [];
+  const events = [];
+  const out = await runAgent({
+    state: s,
+    userText: "박지호 9/22 화요일 아침 공결증 왔어",
+    callModel: async (body) => { sent.push(JSON.parse(JSON.stringify(body))); return script[sent.length - 1]; },
+    onEvent: (e) => events.push(e.type),
+  });
+  assert.equal(out.text, "박지호 님 면제 반영하고 정정 메일 초안을 만들었어요.");
+  assert.equal(sent.length, 4);
+  // 두 번째 요청에는 모델의 thought(서명)와 함수 결과가 그대로 들어가야 함
+  const second = sent[1].input;
+  assert.equal(second[1].type, "thought");
+  assert.equal(second[3].type, "function_result");
+  assert.equal(second[3].call_id, "c1");
+  const draft = s.drafts.find((d) => d.kind === "정정");
+  assert.equal(draft.status, "승인 대기");
+  assert.equal(draft.amountCheck, "일치");
+  assert.deepEqual(events.filter((e) => e === "call").length, 3);
+});
