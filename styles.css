@@ -331,3 +331,16 @@ body.locked .shell .page { padding-left: 32px; }
 }
 .hero .page-title { margin-bottom: 4px; }
 .hero .hero-week { margin-bottom: 24px; }
+
+/* 좌석 배치도가 화면 폭에 맞게 줄어들도록 */
+.room { grid-template-columns: repeat(9, minmax(86px, 1fr)); min-width: 860px; gap: 8px; padding: 16px 16px 44px; }
+.seat { padding: 8px 8px 6px; min-height: 96px; }
+.seat-no { font-size: 19px; }
+.seat-name { font-size: 14px; }
+.pip .mk { width: 20px; height: 20px; }
+.room { grid-template-columns: repeat(9, minmax(80px, 1fr)); min-width: 800px; gap: 7px; padding: 14px 14px 44px; }
+.seat { padding: 7px 7px 6px; }
+.pips { gap: 2px; }
+@media (max-width: 1200px) { .shell .page { padding-left: 28px; padding-right: 24px; } .side { width: 180px; } }
+.side a { white-space: nowrap; }
+@media (max-width: 1200px) { .side { width: 196px; } }
