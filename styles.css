@@ -478,11 +478,11 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
   .agent-fab img { width: 92px; height: 92px; }
   .agent-fab-tip { right: 98px; }
 }
-/* 배경에 은은하게 깔린 그림: 와우를 타고 가는 황소 (홍익대학교 학생 제작) */
+/* 배경에 은은하게 깔린 황소 얼굴 (출처: 홍익대학교 홈페이지, 홍익대학교 캐릭터 황소) */
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: url(assets/ride-bg.png) no-repeat center 58% / auto min(80vh, 110vw);
-  opacity: .30; mix-blend-mode: multiply; /* 그림의 흰 바탕은 화면에서 안 보이게 */
+  background: url(assets/bull-bg.png) no-repeat center 58% / auto min(78vh, 70vw);
+  opacity: .07;
 }
 @media print { body::before { display: none; } }
 /* 왼쪽 메뉴를 화면 왼쪽 끝으로 붙이기 (넓은 화면에서 왼쪽 여백 없애기) */
