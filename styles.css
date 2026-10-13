@@ -321,7 +321,7 @@ body.locked .shell .page { padding-left: 32px; }
   .band-side { display: none; }
   .shell { flex-direction: column; align-items: stretch; }
   .side {
-    position: static; width: 100%; min-height: 0; flex-direction: row; overflow-x: auto;
+    position: static; width: auto; align-self: stretch; min-height: 0; flex-direction: row; overflow-x: auto;
     padding: 0 16px; border-bottom: 1px solid var(--gray-2);
   }
   .side a { border-left: 0; border-bottom: 3px solid transparent; white-space: nowrap; padding: 12px 10px; }
@@ -341,9 +341,8 @@ body.locked .shell .page { padding-left: 32px; }
 .room { grid-template-columns: repeat(9, minmax(80px, 1fr)); min-width: 800px; gap: 7px; padding: 14px 14px 44px; }
 .seat { padding: 7px 7px 6px; }
 .pips { gap: 2px; }
-@media (max-width: 1200px) { .shell .page { padding-left: 28px; padding-right: 24px; } .side { width: 180px; } }
+@media (min-width: 901px) and (max-width: 1200px) { .shell .page { padding-left: 28px; padding-right: 24px; } .side { width: 196px; } }
 .side a { white-space: nowrap; }
-@media (max-width: 1200px) { .side { width: 196px; } }
 .data-ops { display: flex; flex-direction: column; max-width: 720px; }
 .data-ops > div { display: grid; grid-template-columns: 200px 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--gray-1); }
 .data-ops > div:last-child { border-bottom: 0; }
@@ -351,3 +350,31 @@ body.locked .shell .page { padding-left: 32px; }
 
 .log-table td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--gray-4); width: 190px; }
 .log-table td:nth-child(2) { white-space: nowrap; width: 120px; }
+
+/* ---- 다듬기 ---- */
+/* 입력칸 높이를 맞춰서 한 줄에 가지런히 */
+.form-row input[type="date"], .form-row select, .form-row .seg, .form-row .file-btn, .form-row .btn { height: 42px; }
+.form-row .seg button { padding: 0 16px; }
+.form-row .btn-text { align-self: flex-end; line-height: 42px; }
+/* 한글 파일 선택 버튼 */
+.file-btn { position: relative; display: inline-flex; align-items: center; padding: 0 16px; border: 1.5px solid var(--midnight); background: #fff; color: var(--midnight); font-weight: 700; font-size: 14px; cursor: pointer; }
+.file-btn:hover { background: var(--gray-1); }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.file-btn:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.photo-box { border: 1.5px dashed var(--gray-2); transition: background .15s, border-color .15s; }
+.photo-box.over { background: var(--spring); border-color: var(--green); }
+/* 출결 현황: 문제 있는 학생만 보기 */
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--gray-4); cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--blue); }
+.mx-empty { text-align: center; padding: 32px; color: var(--gray-3); }
+/* Agent */
+.step-n { display: inline-block; margin-left: 4px; padding: 0 6px; background: var(--gray-1); font-size: 12px; font-weight: 700; }
+.step-err { color: var(--red); font-weight: 700; }
+.step pre + pre { border-top: 1px dashed var(--gray-2); padding-top: 8px; }
+.chat-input { align-items: stretch; }
+.chat-input .btn { min-width: 96px; }
+.chat-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 14px; }
+.chat-foot .btn-text { background: none; border: 0; color: var(--gray-4); text-decoration: underline; cursor: pointer; padding: 0; }
+.chat-foot .btn-text:hover { color: var(--midnight); }
+/* 승인 대기 메일 본문은 내용만큼 늘어나게 */
+.draft textarea.d-body { min-height: 0; overflow: hidden; resize: none; }

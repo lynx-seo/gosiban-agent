@@ -134,6 +134,9 @@ function render() {
     if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   document.title = `${VIEWS[v]} | 미래인재센터 출결관리`;
+  // 휴대폰에서 가로 메뉴가 현재 화면 탭을 보여주도록
+  const nav = $("#nav"), on = $("#nav a.active");
+  if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2;
   fillWeekSelect();
   updateCounts();
   ({ dashboard: renderDashboard, seats: renderSeats, scan: renderScan, agent: renderAgent, approval: renderApproval, settings: renderSettings, logs: renderLogs })[v]();
@@ -141,6 +144,7 @@ function render() {
 
 // ---------- 대시보드 ----------
 let dashFloor = 0; // 0 = 전체
+let dashIssuesOnly = true; // 벌금·확인 필요가 있는 학생만
 
 function renderDashboard() {
   if (!state.weeks[state.settings.currentWeek]) {
@@ -179,7 +183,11 @@ function renderDashboard() {
     return `<td class="mx-c"><span class="mk mk-o" title="${where}: 출석"></span></td>`;
   };
 
-  const rows = sum.rows.filter((r) => !dashFloor || r.student.floor === dashFloor).map((r) => {
+  const hasIssue = (r) => r.total > 0 || r.exempted.length > 0 || r.cleaningExempt || r.unknown.length > 0 || r.cleaningUnknown;
+  const onFloor = sum.rows.filter((r) => !dashFloor || r.student.floor === dashFloor);
+  const issueCount = onFloor.filter(hasIssue).length;
+  const shown = dashIssuesOnly ? onFloor.filter(hasIssue) : onFloor;
+  const rows = shown.map((r) => {
     const s = r.student;
     const warn = r.total > 0 && r.total >= state.settings.warnMin;
     const unknown = r.unknown.length + (r.cleaningUnknown ? 1 : 0);
@@ -202,7 +210,7 @@ function renderDashboard() {
         <div><dt>경고 대상</dt><dd>${sum.targets.length}명</dd></div>
         <div><dt>이번 주 벌금</dt><dd>${won(sum.totalFine)}</dd></div>
         <div><dt>면제 처리</dt><dd>${sum.exemptedCount}건</dd></div>
-        <div><dt>사람 확인</dt><dd>${sum.unknownCount + reviews}건</dd></div>
+        <div><dt>확인 필요</dt><dd>${Math.max(sum.unknownCount, reviews)}건</dd></div>
         <div><dt>승인 대기 메일</dt><dd>${pending}건</dd></div>
       </dl>
       <div class="hero-actions">
@@ -218,6 +226,7 @@ function renderDashboard() {
           <div class="seg" role="group" aria-label="층 선택">
             ${[[0, "전체 " + state.students.length + "명"], [3, "3층"], [4, "4층"]].map(([f, t]) => `<button class="${dashFloor === f ? "on" : ""}" data-floor="${f}" aria-pressed="${dashFloor === f}">${t}</button>`).join("")}
           </div>
+          <label class="check"><input type="checkbox" id="issues-only" ${dashIssuesOnly ? "checked" : ""} />결석·확인 필요 학생만 (${issueCount}명)</label>
         </div>
         <ul class="legend">
           <li><span class="mk mk-o"></span>출석</li>
@@ -231,10 +240,11 @@ function renderDashboard() {
           <tr><th class="mx-name" rowspan="2">학생</th>${days}<th rowspan="2" class="mx-day">청소</th><th rowspan="2" class="mx-num">이번 주</th><th rowspan="2" class="mx-num">누적</th><th rowspan="2"></th></tr>
           <tr>${periods}</tr>
         </thead>
-        <tbody>${rows}</tbody>
+        <tbody>${rows || `<tr><td colspan="20" class="mx-empty">결석이나 확인 필요한 학생 없음</td></tr>`}</tbody>
       </table></div>
     </section>`;
   document.querySelectorAll("[data-floor]").forEach((b) => b.addEventListener("click", () => { dashFloor = Number(b.dataset.floor); renderDashboard(); }));
+  $("#issues-only").addEventListener("change", (e) => { dashIssuesOnly = e.target.checked; renderDashboard(); });
   $("#run-settle").addEventListener("click", () => {
     pendingCommand = `${weekLabel(wk)} 정산해줘. 경고 대상에게 메일 초안을 만들고, 확인할 게 있으면 알려줘.`;
     location.hash = "#agent";
@@ -473,7 +483,7 @@ function renderScan() {
         <label class="field">출결표 날짜<input type="date" id="scan-date" value="${scan.date}" /></label>
         <div class="field">층<div class="seg" role="group" aria-label="층 선택">${[3, 4].map((f) => `<button class="${scan.floor === f ? "on" : ""}" data-scfloor="${f}" aria-pressed="${scan.floor === f}">${f}층</button>`).join("")}</div></div>
         ${exists || d ? "" : `<label class="field">이번 주 청소 있음?<select id="scan-clean"><option value="1" ${scan.cleaning ? "selected" : ""}>예</option><option value="0" ${scan.cleaning ? "" : "selected"}>아니요</option></select></label>`}
-        <label class="field">출결표 사진<input type="file" id="scan-file" accept="image/*" /></label>
+        <div class="field">출결표 사진<label class="file-btn"><input type="file" id="scan-file" accept="image/*" /><span>${scan.image ? "다른 사진 선택" : "사진 선택"}</span></label></div>
         <a class="btn-text" href="form.html" target="_blank">출결표 양식 인쇄</a>
         <button class="btn btn-primary" id="scan-run" ${scan.image && !scan.busy && !weekend ? "" : "disabled"}>${scan.busy ? `<span class="spinner"></span>읽는 중` : "AI로 읽기"}</button>
       </div>
@@ -482,7 +492,7 @@ function renderScan() {
       ${scan.issues.length || scan.notes ? `<div class="notice"><b>원본과 비교 필요</b><ul>${scan.issues.map((t) => `<li>${esc(t)}</li>`).join("")}${scan.notes ? `<li>AI 메모: ${esc(scan.notes)}</li>` : ""}</ul></div>` : ""}
       ${scan.readKeys.length ? `<p class="small">저장 전: ${scan.readKeys.map(esc).join(", ")}</p>` : ""}
     </div>
-    <div class="panel"><h3>원본 사진</h3><div class="photo-box">${scan.image ? `<img src="${scan.image}" alt="출결표 사진" />` : `<span class="small">사진 없음</span>`}</div></div>
+    <div class="panel"><h3>원본 사진</h3><div class="photo-box" id="photo-drop">${scan.image ? `<img src="${scan.image}" alt="출결표 사진" />` : `<span class="small">사진을 여기에 끌어다 놓거나 '사진 선택'을 눌러 주세요</span>`}</div></div>
     <section class="sheet">
       <div class="sheet-head"><h2>${scan.floor}층, ${weekend ? scan.date : slotDate(week, day * 3)} 읽은 결과</h2>${d ? `<span class="tag ${qCount ? "tag-yellow" : "tag-blue"}">확인 필요 칸 ${qCount}개</span>` : ""}</div>
       ${d ? `${roomHtml(roster, d, week, day, { pipButtons: true })}
@@ -505,12 +515,16 @@ function renderScan() {
     renderScan();
   }));
   $("#scan-clean")?.addEventListener("change", (e) => { scan.cleaning = e.target.value === "1"; });
-  $("#scan-file").addEventListener("change", async (e) => {
-    const f = e.target.files[0];
+  const takeFile = async (f) => {
     if (!f) return;
     try { scan.image = await resizeImage(f); scan.error = ""; } catch (err) { scan.error = err.message; }
     renderScan();
-  });
+  };
+  $("#scan-file").addEventListener("change", (e) => takeFile(e.target.files[0]));
+  const drop = $("#photo-drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); });
   $("#scan-run").addEventListener("click", readPhoto);
   document.querySelectorAll(".pip-btn").forEach((b) => b.addEventListener("click", () => {
     const { sid, p } = b.dataset;
@@ -563,11 +577,19 @@ const TOOL_NAMES = {
 function renderChatLog() {
   const box = $("#chat");
   if (!box) return;
-  box.innerHTML = chat.messages.length ? chat.messages.map((m) => {
+  // 같은 도구를 연달아 쓴 건 한 줄로 묶어서 보여줘요
+  const groups = [];
+  for (const m of chat.messages) {
+    const last = groups.at(-1);
+    if (m.role === "tool" && last?.role === "tool" && last.name === m.name) last.items.push(m);
+    else groups.push(m.role === "tool" ? { role: "tool", name: m.name, items: [m] } : m);
+  }
+  box.innerHTML = groups.length ? groups.map((m) => {
     if (m.role === "user") return `<div class="bubble user">${esc(m.text)}</div>`;
     if (m.role === "ai") return `<div class="bubble ai">${esc(m.text)}</div>`;
     if (m.role === "error") return `<div class="step err">${esc(m.text)}</div>`;
-    return `<details class="step"><summary>도구 사용: <b>${esc(TOOL_NAMES[m.name] || m.name)}</b> ${m.result?.error ? "· 오류" : ""}</summary><pre>입력 ${esc(JSON.stringify(m.args, null, 1))}\n결과 ${esc(JSON.stringify(m.result, null, 1))}</pre></details>`;
+    const errs = m.items.filter((t) => t.result?.error).length;
+    return `<details class="step"><summary>도구 사용: <b>${esc(TOOL_NAMES[m.name] || m.name)}</b>${m.items.length > 1 ? ` <span class="step-n">${m.items.length}번</span>` : ""}${errs ? ` <span class="step-err">오류 ${errs}</span>` : ""}</summary>${m.items.map((t) => `<pre>입력 ${esc(JSON.stringify(t.args, null, 1))}\n결과 ${esc(JSON.stringify(t.result, null, 1))}</pre>`).join("")}</details>`;
   }).join("") + (chat.busy ? `<div class="step"><span class="spinner"></span>Agent가 일하는 중…</div>` : "")
     : "";
   box.scrollTop = box.scrollHeight;
@@ -613,12 +635,12 @@ function renderAgent() {
       <div class="chat" id="chat"></div>
       <div class="chat-input">
         <textarea id="chat-text" placeholder="예: 이서연 9월 14일 월요일 저녁 공결증 왔어"></textarea>
-        <div class="btn-row" style="flex-direction:column">
-          <button class="btn btn-primary" id="chat-send" ${chat.busy ? "disabled" : ""}>보내기</button>
-          <button class="btn" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화</button>
-        </div>
+        <button class="btn btn-primary" id="chat-send" ${chat.busy ? "disabled" : ""}>보내기</button>
       </div>
-      ${pending ? `<p class="small" style="margin-top:12px"><a href="#approval">승인 대기 메일 ${pending}건</a></p>` : ""}
+      <div class="chat-foot">
+        ${pending ? `<a href="#approval">승인 대기 메일 ${pending}건 보러 가기</a>` : "<span></span>"}
+        <button class="btn-text" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화 시작</button>
+      </div>
     </div>`;
   renderChatLog();
   const ta = $("#chat-text");
@@ -694,6 +716,9 @@ function renderApproval() {
     };
     $(".d-subject", el).addEventListener("change", sync);
     $(".d-body", el).addEventListener("change", sync);
+    const grow = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + 4 + "px"; };
+    grow($(".d-body", el));
+    $(".d-body", el).addEventListener("input", (e) => grow(e.target));
     el.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
       sync();
       const s = studentOf(d.sid);
