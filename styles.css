@@ -490,3 +490,25 @@ body::before {
 .side { padding-left: 20px; }
 .band-inner { padding-left: 20px; padding-right: 32px; }
 @media (min-width: 901px) { .shell .page { padding-right: 40px; } }
+
+/* 황소 대화창: 출결표 사진 첨부와 판독 결과 */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.att-btn { position: relative; flex-shrink: 0; width: 48px; display: grid; place-items: center; border: 1.5px solid var(--gray-2); background: #fff; color: var(--midnight); font-size: 24px; font-weight: 700; cursor: pointer; border-radius: 2px; }
+.att-btn:hover { border-color: var(--blue); color: var(--blue); }
+.att-btn:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.att-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.att-strip { display: flex; gap: 8px; align-items: center; padding: 10px 16px 0; overflow-x: auto; border-top: 1px solid var(--gray-2); }
+.att-thumb { position: relative; flex-shrink: 0; }
+.att-thumb img { width: 64px; height: 46px; object-fit: cover; display: block; border: 1px solid var(--gray-2); }
+.att-thumb button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--midnight); color: #fff; font-size: 13px; line-height: 20px; padding: 0; cursor: pointer; }
+.att-strip + .chat-input { border-top: 0; }
+.att-tag { display: block; font-size: 12px; font-weight: 700; opacity: .85; margin-bottom: 4px; }
+.sheets-card { align-self: stretch; background: #fff; border-left: 4px solid var(--blue); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.sc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sc-table { width: 100%; border-collapse: collapse; }
+.sc-table td { padding: 6px 4px; border-bottom: 1px solid var(--gray-1); vertical-align: top; }
+.sc-table td:first-child { font-weight: 700; white-space: nowrap; }
+.sc-note td { font-size: 12.5px; color: var(--gray-4); padding-top: 0; }
+.sc-err td { color: #a3200f; }
+.sc-done { margin: 0; color: #157a45; font-weight: 700; }
+.sheets-card .check { font-size: 13.5px; }

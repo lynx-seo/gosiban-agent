@@ -1,7 +1,7 @@
 import { buildSeedState, buildEmptyState, SEAT_LAYOUT } from "./data.js";
 import {
   DAYS, PERIODS, slotLabel, slotDate, weekLabel, won, sortedWeeks, weekSummary,
-  mergeVisionResult, mergeSeatVision, extractJson, syncStudent, studentWeek, humanizeDates, wrapMailBody, MAIL_DEFAULTS, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
+  mergeVisionResult, mergeSeatVision, extractJson, syncStudent, studentWeek, newId, humanizeDates, wrapMailBody, MAIL_DEFAULTS, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
 } from "./logic.js";
 import { runAgent, textOf } from "./agent.js";
 
@@ -590,14 +590,21 @@ function renderChatLog() {
     else groups.push(m.role === "tool" ? { role: "tool", name: m.name, items: [m] } : m);
   }
   box.innerHTML = groups.length ? groups.map((m) => {
-    if (m.role === "user") return `<div class="bubble user">${esc(m.text)}</div>`;
+    if (m.role === "user") return `<div class="bubble user">${m.images ? `<span class="att-tag">출결표 사진 ${m.images}장</span>` : ""}${esc(m.text)}</div>`;
     if (m.role === "ai") return `<div class="bubble ai">${esc(m.text)}</div>`;
+    if (m.role === "progress") return `<div class="step">${m.done ? "" : `<span class="spinner"></span>`}${esc(m.text)}</div>`;
+    if (m.role === "sheets") return sheetsCardHtml(m);
     if (m.role === "error") return `<div class="step err">${esc(m.text)}</div>`;
     const errs = m.items.filter((t) => t.result?.error).length;
     return `<details class="step"><summary>도구 사용: <b>${esc(TOOL_NAMES[m.name] || m.name)}</b>${m.items.length > 1 ? ` <span class="step-n">${m.items.length}번</span>` : ""}${errs ? ` <span class="step-err">오류 ${errs}</span>` : ""}</summary>${m.items.map((t) => `<pre>입력 ${esc(JSON.stringify(t.args, null, 1))}\n결과 ${esc(JSON.stringify(t.result, null, 1))}</pre>`).join("")}</details>`;
-  }).join("") + (chat.busy ? `<div class="step"><span class="spinner"></span>Agent가 일하는 중…</div>` : "")
+  }).join("") + (chat.busy && chat.messages.at(-1)?.role !== "progress" ? `<div class="step"><span class="spinner"></span>황소가 일하는 중…</div>` : "")
     : "";
   box.scrollTop = box.scrollHeight;
+  box.querySelectorAll("[data-sheets-save]").forEach((b) => b.addEventListener("click", () => saveSheets(b.dataset.sheetsSave)));
+  box.querySelectorAll("[data-sheets-clean]").forEach((c) => c.addEventListener("change", () => {
+    const m = chat.messages.find((x) => x.id === c.dataset.sheetsClean);
+    if (m) { m.cleaning[c.dataset.week] = c.checked; saveChat(); }
+  }));
 }
 
 async function sendToAgent(text) {
@@ -669,21 +676,181 @@ function renderAgent() {
       </div>
     </div>
     <div class="chat ${chat.messages.length ? "" : "is-empty"}" id="chat"></div>
-    ${chat.messages.length ? "" : `<div class="examples"><div class="bubble ai ap-hello">안녕하세요, 황소예요.<br>출결 정산, 공결 반영, 메일 초안까지 말로 편하게 맡겨 주세요.</div><p>예를 들면</p>${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>`}
+    ${chat.messages.length ? "" : `<div class="examples"><div class="bubble ai ap-hello">안녕하세요, 황소예요.<br>출결 정산, 공결 반영, 메일 초안까지 말로 편하게 맡겨 주세요.<br>출결표 사진은 아래 ＋ 버튼으로 여러 장 한 번에 올리면 날짜랑 층까지 제가 읽어요.</div><p>예를 들면</p>${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>`}
     ${pending ? `<a class="ap-pending" href="#approval">승인 대기 메일 ${pending}건 확인하기</a>` : ""}
+    ${attached.length ? `<div class="att-strip">${attached.map((a, i) => `<span class="att-thumb"><img src="${a.url}" alt="${esc(a.name)}" /><button type="button" data-att-del="${i}" aria-label="${esc(a.name)} 빼기">×</button></span>`).join("")}<span class="small">${attached.length}장 첨부됨</span></div>` : ""}
     <div class="chat-input">
-      <textarea id="chat-text" rows="2" placeholder="예: 이서연 9/14 저녁 공결증 왔어">${esc(draft)}</textarea>
+      <label class="att-btn" title="출결표 사진 첨부"><input type="file" id="chat-file" accept="image/*" multiple ${chat.busy ? "disabled" : ""} /><span aria-hidden="true">＋</span><span class="sr">출결표 사진 첨부</span></label>
+      <textarea id="chat-text" rows="2" placeholder="${attached.length ? "예: 읽고 정산까지 해줘" : "예: 이서연 9/14 저녁 공결증 왔어"}">${esc(draft)}</textarea>
       <button class="btn btn-primary" id="chat-send" ${chat.busy ? "disabled" : ""}>보내기</button>
     </div>
     <p class="ap-credit">캐릭터 출처: 홍익대학교 홈페이지 (홍익대학교 캐릭터 황소)</p>`;
   renderChatLog();
   const ta = $("#chat-text");
-  const send = () => { const t = ta.value; ta.value = ""; sendToAgent(t); };
+  const send = () => {
+    const t = ta.value; ta.value = "";
+    if (attached.length) { const files = attached; attached = []; readSheetsInChat(files, t); }
+    else sendToAgent(t);
+  };
+  $("#chat-file").addEventListener("change", async (e) => {
+    const files = [...e.target.files].slice(0, 20 - attached.length);
+    for (const f of files) {
+      try { attached.push({ name: f.name, url: await resizeImage(f) }); } catch (err) { toast(`${f.name}: ${err.message}`); }
+    }
+    renderAgent(); $("#chat-text")?.focus();
+  });
+  document.querySelectorAll("[data-att-del]").forEach((b) => b.addEventListener("click", () => { attached.splice(Number(b.dataset.attDel), 1); renderAgent(); }));
   $("#chat-send").addEventListener("click", send);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
-  $("#chat-reset").addEventListener("click", () => { resetChat(); renderAgent(); });
+  $("#chat-reset").addEventListener("click", () => { resetChat(); attached = []; renderAgent(); });
   $("#agent-close").addEventListener("click", closeAgent);
   document.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { ta.value = b.dataset.ex; ta.focus(); }));
+}
+
+// ---------- 황소 대화창에서 출결표 사진 읽기 ----------
+// 사진만 올리면 AI(Gemini)가 종이에 손으로 쓴 날짜·요일·층과 좌석별 출결을 읽어요.
+// 저장은 사람이 결과를 보고 '저장' 버튼을 눌러야 돼요.
+let attached = []; // 보내기 전 첨부한 사진 [{name, url}]
+
+function autoVisionPrompt() {
+  const list = (f) => studentsOnFloor(state, f).map((s) => `${s.seat}|${s.name}`).join("\n");
+  return `이 사진은 고시반 하루치 종이 출결표다. JSON만 출력해라. 설명 문장은 쓰지 마라.
+
+[먼저 읽을 것: 종이 맨 위]
+- 제목의 층("3층" 또는 "4층"), 손으로 쓴 날짜(예: 10/5), 요일(월~금)을 읽는다.
+
+[출결표 모양]
+- 교실 좌석 배치도 모양이다. 좌석 칸마다 좌석 번호와 이름이 있고, 그 아래에 아침·점심·저녁 체크 칸이 3개 있다.
+- 출석은 O 또는 체크(✓), 결석은 X 또는 빗금이다. 지각 구분은 없고 지각 표시는 결석("X")으로 본다.
+
+[3층 좌석 명단: 좌석번호|이름]
+${list(3)}
+
+[4층 좌석 명단: 좌석번호|이름]
+${list(4)}
+
+[출력 형식]
+{"floor":3,"date":"10/5","weekday":"월","seats":[{"seat":1,"name":"이름","marks":["O","X","?"]}],"notes":"읽기 어려웠던 부분"}
+
+[규칙]
+- floor는 숫자 3 또는 4. date는 "월/일". 읽을 수 없으면 null.
+- marks는 [아침, 점심, 저녁] 순서이고 값은 "O", "X", "?" 중 하나만 쓴다.
+- 칸이 비었거나, 흐리거나, 지운 듯하거나, 확실하지 않으면 반드시 "?"로 쓴다. 절대 추측하지 마라.
+- 좌석 위치가 아니라 좌석 칸에 적힌 번호와 이름을 기준으로 맞춘다.`;
+}
+
+// "10/5" → 올해 날짜. 오늘보다 한참 뒤면 작년으로 봐요.
+function resolveSheetDate(md) {
+  const m = String(md ?? "").match(/(\d{1,2})\s*[\/.월-]\s*(\d{1,2})/);
+  if (!m) return null;
+  const today = todayIso();
+  let y = Number(today.slice(0, 4));
+  const iso = (yy) => `${yy}-${String(m[1]).padStart(2, "0")}-${String(m[2]).padStart(2, "0")}`;
+  if (Date.parse(iso(y)) - Date.parse(today) > 30 * 864e5) y -= 1;
+  return Number.isNaN(Date.parse(iso(y))) ? null : iso(y);
+}
+
+function guessFloor(parsed) {
+  const f = Number(parsed?.floor);
+  if (f === 3 || f === 4) return f;
+  const names = (parsed?.seats || []).map((e) => String(e.name ?? "").replace(/\s/g, ""));
+  const hit = (fl) => studentsOnFloor(state, fl).filter((s) => names.includes(s.name)).length;
+  const a = hit(3), b = hit(4);
+  return a === b ? null : a > b ? 3 : 4;
+}
+
+async function readSheetsInChat(files, text) {
+  if (chat.busy || !files.length) return;
+  chat.messages.push({ role: "user", text: text.trim() || "출결표 읽어줘", images: files.length });
+  const prog = { role: "progress", text: `출결표 ${files.length}장 읽는 중 (0/${files.length})` };
+  chat.messages.push(prog);
+  chat.busy = true; updateFab(); saveChat(); renderAgent();
+
+  const weeks = {}; const sheets = []; const cleaning = {};
+  for (let i = 0; i < files.length; i++) {
+    prog.text = `출결표 ${files.length}장 읽는 중 (${i + 1}/${files.length}) ${files[i].name}`;
+    renderChatLog();
+    const row = { file: files[i].name };
+    try {
+      const [meta, data] = files[i].url.split(",");
+      const mime = meta.match(/data:(.*?);/)?.[1] || "image/jpeg";
+      const res = await callGemini({ input: [{ type: "user_input", content: [
+        { type: "text", text: autoVisionPrompt() }, { type: "image", mime_type: mime, data },
+      ] }] });
+      const parsed = extractJson(textOf(res));
+      const date = resolveSheetDate(parsed.date);
+      const floor = guessFloor(parsed);
+      if (!date) throw new Error("종이에 적힌 날짜를 읽지 못했어요");
+      if (!floor) throw new Error("몇 층 출결표인지 알아보지 못했어요");
+      const wk = mondayOf(date);
+      const di = dayIndex(date);
+      if (di > 4) throw new Error(`${date}은 주말이에요`);
+      const issues = [];
+      if (parsed.weekday && DAYS[di] !== String(parsed.weekday).trim().slice(0, 1)) issues.push(`종이에는 '${parsed.weekday}요일'이라고 적혀 있지만 ${slotDate(wk, di * 3)}이에요. 날짜를 확인해 주세요`);
+      if (!(wk in cleaning)) {
+        const prev = sortedWeeks(state).filter((x) => x < wk).at(-1);
+        cleaning[wk] = state.weeks[wk] ? state.weeks[wk].cleaning : prev ? !state.weeks[prev].cleaning : false;
+      }
+      const merged = mergeSeatVision(state, date, floor, parsed, weeks[wk] || state.weeks[wk] || null, cleaning[wk]);
+      weeks[wk] = merged.week;
+      const roster = studentsOnFloor(state, floor);
+      let x = 0, q = 0;
+      for (const st of roster) for (let p = 0; p < 3; p++) { const v = merged.week.att[st.id][di * 3 + p]; if (v === "X") x++; if (v === "?") q++; }
+      Object.assign(row, { date, floor, week: wk, label: `${slotDate(wk, di * 3)} ${floor}층`, x, q,
+        issues: [...issues, ...merged.issues, ...(parsed.notes ? [`AI 메모: ${parsed.notes}`] : [])] });
+    } catch (e) {
+      row.error = e.message;
+    }
+    sheets.push(row);
+  }
+  // 같은 날짜·층이 두 번 들어오면 알려줘요
+  const seenKey = {};
+  for (const r of sheets) if (r.label) { if (seenKey[r.label]) r.issues.push("같은 날짜·층 사진이 또 있어요. 나중 사진으로 덮어썼어요"); seenKey[r.label] = true; }
+  sheets.sort((a, b) => (a.date || "z").localeCompare(b.date || "z") || (a.floor || 0) - (b.floor || 0));
+
+  prog.done = true;
+  prog.text = `출결표 ${files.length}장 읽기 완료`;
+  chat.messages.push({ role: "sheets", id: newId("sh"), sheets, weeks, cleaning, followUp: text.trim(), saved: false });
+  chat.busy = false; updateFab(); saveChat(); renderAgent();
+}
+
+function sheetsCardHtml(m) {
+  const ok = m.sheets.filter((r) => !r.error);
+  const totalX = ok.reduce((n, r) => n + r.x, 0), totalQ = ok.reduce((n, r) => n + r.q, 0);
+  const newWeeks = Object.keys(m.cleaning || {});
+  return `<div class="sheets-card">
+    <div class="sc-head"><b>출결표 ${m.sheets.length}장 판독 결과</b><span class="small">결석 ${totalX}칸 · 확인 필요 ${totalQ}칸</span></div>
+    <table class="sc-table"><tbody>${m.sheets.map((r) => r.error
+      ? `<tr class="sc-err"><td colspan="3">${esc(r.file)}: ${esc(r.error)}</td></tr>`
+      : `<tr><td>${esc(r.label)}</td><td>결석 <b>${r.x}</b></td><td>${r.q ? `<span class="tag tag-yellow">확인 ${r.q}</span>` : "확인 0"}</td></tr>${r.issues.length ? `<tr class="sc-note"><td colspan="3">${r.issues.map(esc).join("<br>")}</td></tr>` : ""}`).join("")}
+    </tbody></table>
+    ${m.saved ? `<p class="sc-done">저장했어요. 좌석 출결 화면에서 칸을 눌러 고칠 수 있어요.</p>` : ok.length ? `
+      ${newWeeks.map((wk) => `<label class="check"><input type="checkbox" data-sheets-clean="${m.id}" data-week="${wk}" ${m.cleaning[wk] ? "checked" : ""} />${esc(weekLabel(wk))} 청소 있었음</label>`).join("")}
+      <p class="small">확인 필요 칸은 저장 후 좌석 출결 화면에서 원본과 비교해 고쳐 주세요.</p>
+      <div class="btn-row"><button class="btn btn-primary" data-sheets-save="${m.id}">확인했어요, 저장</button></div>
+      ${m.followUp ? `<p class="small">저장하면 "${esc(m.followUp)}"도 이어서 할게요.</p>` : ""}` : ""}
+  </div>`;
+}
+
+function saveSheets(id) {
+  const m = chat.messages.find((x) => x.id === id);
+  if (!m || m.saved) return;
+  const ok = m.sheets.filter((r) => !r.error);
+  for (const [wk, w] of Object.entries(m.weeks)) {
+    if (m.cleaning && wk in m.cleaning && !state.weeks[wk]) {
+      w.cleaning = Boolean(m.cleaning[wk]);
+      for (const s of state.students) w.clean[s.id] = w.cleaning ? (w.clean[s.id] === "-" ? "O" : w.clean[s.id]) : "-";
+    }
+    state.weeks[wk] = w;
+  }
+  const weeks = Object.keys(m.weeks).sort();
+  if (weeks.length) state.settings.currentWeek = weeks.at(-1);
+  for (const st of state.students) syncStudent(state, st.id, { remove: false });
+  save(`황소 출결표 판독 저장: ${ok.map((r) => r.label).join(", ")}`);
+  m.saved = true; delete m.weeks;
+  saveChat(); render(); renderAgent();
+  toast(`출결표 ${ok.length}장 저장`);
+  if (m.followUp && !/^(출결표\s*)?(읽어|판독)/.test(m.followUp)) sendToAgent(m.followUp);
 }
 
 // ---------- 승인 대기 ----------

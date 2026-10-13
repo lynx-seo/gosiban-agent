@@ -139,7 +139,7 @@ function resolveWeek(state, week) {
   const wk = week || state.settings.currentWeek;
   if (!state.weeks[wk]) {
     const weeks = sortedWeeks(state);
-    throw new Error(weeks.length ? `${weekLabel(wk)} 출결 기록이 없습니다. 기록된 주: ${weeks.map(weekLabel).join(", ")}` : "아직 출결 기록이 하나도 없습니다. 출결표 사진을 먼저 읽어 주세요.");
+    throw new Error(weeks.length ? `${weekLabel(wk)} 출결 기록이 없습니다. 기록된 주: ${weeks.map(weekLabel).join(", ")}` : "아직 출결 기록이 하나도 없습니다. 출결표 사진을 먼저 읽어 주세요. 대화창의 ＋ 버튼으로 사진을 올릴 수 있습니다.");
   }
   return wk;
 }
