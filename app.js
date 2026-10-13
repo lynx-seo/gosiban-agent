@@ -7,7 +7,7 @@ import { runAgent, textOf } from "./agent.js";
 
 const STORE_KEY = "gosiban-agent-state-v4";
 const CHAT_KEY = "gosiban-agent-chat-v1";
-const LOG_KEY = "gosiban-agent-log-v1"; // 관리자 기록 (데이터 삭제 버튼으로 지워지지 않아요)
+const LOG_KEY = "gosiban-agent-log-v1"; // 작업 이력 (데이터 삭제 버튼으로 지워지지 않아요)
 const LOG_MAX = 5000;
 
 // ---------- 저장 (이 브라우저에 저장됩니다) ----------
@@ -33,7 +33,7 @@ function loadState() {
   } catch {}
   return buildSeedState();
 }
-// ---------- 관리자 기록 ----------
+// ---------- 작업 이력 ----------
 function loadLog() {
   try { const l = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
 }
@@ -120,7 +120,7 @@ $("#week-select").addEventListener("change", (e) => {
 });
 
 // ---------- 화면 전환 ----------
-const VIEWS = { dashboard: "출결 현황", seats: "당일 좌석 출결", scan: "출결표 사진 읽기", agent: "Agent에게 시키기", approval: "승인 대기", settings: "설정과 명단", logs: "관리자 기록" };
+const VIEWS = { dashboard: "출결 현황", seats: "좌석 출결", scan: "출결표 판독", agent: "AI 에이전트", approval: "발송 승인", settings: "명단·설정", logs: "작업 이력" };
 function currentView() {
   const v = location.hash.replace("#", "");
   return VIEWS[v] ? v : "dashboard";
@@ -157,7 +157,7 @@ function renderDashboard() {
       <section class="hero">
         <h1 class="page-title">출결 현황</h1>
         <div class="empty">출결 기록 없음<br/><br/>
-          <div class="btn-row" style="justify-content:center"><a class="btn btn-primary" href="#scan">출결표 사진 읽기</a><a class="btn" href="#seats">당일 좌석 출결</a></div>
+          <div class="btn-row" style="justify-content:center"><a class="btn btn-primary" href="#scan">출결표 판독하기</a><a class="btn" href="#seats">좌석 출결 입력</a></div>
         </div>
       </section>`;
     return;
@@ -317,7 +317,7 @@ const legendHtml = `<ul class="legend">
   <li><span class="mk mk-o"></span>출석</li><li><span class="mk mk-x">결</span>무단 결석</li>
   <li><span class="mk mk-ex">면</span>면제</li><li><span class="mk mk-q">?</span>확인 필요</li></ul>`;
 
-// ---------- 당일 좌석 출결 ----------
+// ---------- 좌석 출결 ----------
 let seatView = null; // { date, floor, period }
 
 function renderSeats() {
@@ -337,7 +337,7 @@ function renderSeats() {
     body = `<div class="empty">주말은 출결 없음</div>`;
   } else if (!w) {
     body = `<div class="empty">${weekLabel(week)} 출결 기록 없음<br/><br/>
-      <div class="btn-row" style="justify-content:center"><a class="btn btn-primary" href="#scan">출결표 사진 읽기</a><button class="btn" id="seat-create">빈 출결표 만들기</button></div></div>`;
+      <div class="btn-row" style="justify-content:center"><a class="btn btn-primary" href="#scan">출결표 판독하기</a><button class="btn" id="seat-create">빈 출결표 만들기</button></div></div>`;
   } else {
     const counts = { O: 0, X: 0, E: 0, "?": 0, "-": 0 };
     roster.forEach((s) => counts[dayMarks(w, week, day, s)[period]]++);
@@ -352,7 +352,7 @@ function renderSeats() {
   }
 
   $("#view").innerHTML = `
-    <h1 class="page-title">당일 좌석 출결</h1>
+    <h1 class="page-title">좌석 출결</h1>
     <div class="seat-bar">
       <label class="field">날짜<input type="date" id="seat-date" value="${date}" /></label>
       <div class="field">층<div class="seg" role="group" aria-label="층 선택">${[3, 4].map((f) => `<button class="${floor === f ? "on" : ""}" data-sfloor="${f}" aria-pressed="${floor === f}">${f}층</button>`).join("")}</div></div>
@@ -381,7 +381,7 @@ function renderSeats() {
   }));
 }
 
-// ---------- 출결표 사진 읽기 ----------
+// ---------- 출결표 판독 ----------
 // 종이 출결표 = 하루, 한 층, 좌석 배치도 모양. 좌석마다 아침·점심·저녁 체크 칸
 let scan = null; // { date, floor, cleaning, image, draft, week, issues, notes, busy, error, readFloors }
 
@@ -477,7 +477,7 @@ function renderScan() {
   const qCount = d ? roster.reduce((n, s) => n + [0, 1, 2].filter((p) => d.att[s.id][day * 3 + p] === "?").length, 0) : 0;
 
   $("#view").innerHTML = `
-    <h1 class="page-title">출결표 사진 읽기</h1>
+    <h1 class="page-title">출결표 판독</h1>
     <div class="panel">
       <div class="form-row">
         <label class="field">출결표 날짜<input type="date" id="scan-date" value="${scan.date}" /></label>
@@ -629,7 +629,7 @@ async function sendToAgent(text) {
 function renderAgent() {
   const pending = state.drafts.filter((d) => d.status === "승인 대기").length;
   $("#view").innerHTML = `
-    <h1 class="page-title">Agent에게 시키기</h1>
+    <h1 class="page-title">AI 에이전트</h1>
     <div class="panel">
       <div class="examples">${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
       <div class="chat" id="chat"></div>
@@ -686,7 +686,7 @@ function renderApproval() {
   }).join("") : `<div class="empty">승인 대기 메일 없음</div>`;
 
   $("#view").innerHTML = `
-    <h1 class="page-title">승인 대기</h1>
+    <h1 class="page-title">발송 승인</h1>
     ${reviews.length ? `<div class="panel"><h3>사람 확인 필요 (${reviews.length})</h3>
       <div class="table-wrap"><table><tbody>${reviews.map((r) => `<tr><td style="width:160px">${esc(r.sid ? displayName(studentOf(r.sid)) : "-")}</td><td>${esc(r.note)}</td><td style="width:90px"><button class="btn" data-review="${r.id}">해결</button></td></tr>`).join("")}</tbody></table></div></div>` : ""}
     <div class="panel"><div class="panel-head"><h3>메일 초안 (${drafts.length})</h3>${drafts.length ? `<button class="btn btn-danger" id="del-pending">대기 메일 모두 삭제</button>` : ""}</div>${draftHtml}</div>
@@ -742,7 +742,7 @@ function renderApproval() {
 function renderSettings() {
   const st = state.settings;
   $("#view").innerHTML = `
-    <h1 class="page-title">설정과 명단</h1>
+    <h1 class="page-title">명단·설정</h1>
     <div class="panel">
       <h3>벌금 규칙</h3>
       <div class="form-row">
@@ -771,7 +771,7 @@ function renderSettings() {
         <div><b>전체 비우기</b><span class="small">명단과 설정만 남김</span><button class="btn btn-danger" data-wipe="all">전체 삭제</button></div>
         <div><b>예시 데이터 불러오기</b><span class="small">3주치 예시 출결</span><button class="btn" data-wipe="seed">불러오기</button></div>
       </div>
-      <p class="small" style="margin-top:10px">관리자 기록은 삭제되지 않음</p>
+      <p class="small" style="margin-top:10px">작업 이력은 삭제되지 않음</p>
     </div>
     <div class="panel">
       <div class="panel-head"><h3>학생 명단 (${state.students.length}명)</h3>
@@ -818,7 +818,7 @@ function renderSettings() {
   }));
 }
 
-// ---------- 관리자 기록 ----------
+// ---------- 작업 이력 ----------
 function agentLogDetail(name, args, result) {
   const who = displayName(studentOf(args.student_id));
   const wk = args.week && state.weeks[args.week] ? ` ${weekLabel(args.week)}` : "";
@@ -836,7 +836,7 @@ function renderLogs() {
   const rows = logWho ? all.filter((l) => l.who === logWho) : all;
   const fmt = (iso) => new Date(iso).toLocaleString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   $("#view").innerHTML = `
-    <h1 class="page-title">관리자 기록</h1>
+    <h1 class="page-title">작업 이력</h1>
     <div class="panel">
       <div class="panel-head">
         <label class="field">관리자<select id="log-who"><option value="">전체 (${all.length})</option>${admins.map((a) => `<option value="${esc(a)}" ${a === logWho ? "selected" : ""}>${esc(a)} (${all.filter((l) => l.who === a).length})</option>`).join("")}</select></label>
