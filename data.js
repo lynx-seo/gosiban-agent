@@ -1,4 +1,4 @@
-import { MAIL_DEFAULTS } from "./logic.js";
+import { MAIL_DEFAULTS, mondayOf } from "./logic.js";
 
 // 시연용 가짜 데이터입니다. 실제 학생 정보는 절대 넣지 마세요.
 // 이메일은 테스트 전용 도메인(example.com)을 사용합니다.
@@ -149,4 +149,16 @@ export function buildSeedState() {
       ...MAIL_DEFAULTS,
     },
   };
+}
+
+// 명단과 설정만 남기고 출결·메일 기록이 하나도 없는 상태
+export function buildEmptyState(today = new Date()) {
+  const s = buildSeedState();
+  const local = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  s.weeks = {};
+  s.exemptions = [];
+  s.drafts = [];
+  s.reviews = [];
+  s.settings.currentWeek = mondayOf(local);
+  return s;
 }

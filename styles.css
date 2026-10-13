@@ -344,3 +344,7 @@ body.locked .shell .page { padding-left: 32px; }
 @media (max-width: 1200px) { .shell .page { padding-left: 28px; padding-right: 24px; } .side { width: 180px; } }
 .side a { white-space: nowrap; }
 @media (max-width: 1200px) { .side { width: 196px; } }
+.data-ops { display: flex; flex-direction: column; max-width: 720px; }
+.data-ops > div { display: grid; grid-template-columns: 200px 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--gray-1); }
+.data-ops > div:last-child { border-bottom: 0; }
+@media (max-width: 600px) { .data-ops > div { grid-template-columns: 1fr auto; } .data-ops .small { grid-column: 1; } }

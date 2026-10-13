@@ -1,4 +1,4 @@
-import { buildSeedState, SEAT_LAYOUT } from "./data.js";
+import { buildSeedState, buildEmptyState, SEAT_LAYOUT } from "./data.js";
 import {
   DAYS, PERIODS, slotLabel, slotDate, weekLabel, won, sortedWeeks, weekSummary,
   mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, wrapMailBody, MAIL_DEFAULTS, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
@@ -92,7 +92,11 @@ function updateCounts() {
 
 function fillWeekSelect() {
   const sel = $("#week-select");
-  sel.innerHTML = sortedWeeks(state).map((w) => `<option value="${w}">${weekLabel(w)}${state.weeks[w].cleaning ? " (청소)" : ""}</option>`).join("");
+  const weeks = sortedWeeks(state);
+  sel.innerHTML = weeks.length
+    ? weeks.map((w) => `<option value="${w}">${weekLabel(w)}${state.weeks[w].cleaning ? " (청소)" : ""}</option>`).join("")
+    : `<option value="">기록 없음</option>`;
+  sel.disabled = !weeks.length;
   sel.value = state.settings.currentWeek;
 }
 $("#week-select").addEventListener("change", (e) => {
@@ -126,7 +130,21 @@ function render() {
 let dashFloor = 0; // 0 = 전체
 
 function renderDashboard() {
+  if (!state.weeks[state.settings.currentWeek]) {
+    const latest = sortedWeeks(state).at(-1);
+    if (latest) state.settings.currentWeek = latest;
+  }
   const wk = state.settings.currentWeek;
+  if (!state.weeks[wk]) {
+    $("#view").innerHTML = `
+      <section class="hero">
+        <h1 class="page-title">출결 현황</h1>
+        <div class="empty">출결 기록 없음<br/><br/>
+          <div class="btn-row" style="justify-content:center"><a class="btn btn-primary" href="#scan">출결표 사진 읽기</a><a class="btn" href="#seats">당일 좌석 출결</a></div>
+        </div>
+      </section>`;
+    return;
+  }
   const sum = weekSummary(state, wk);
   const pending = state.drafts.filter((d) => d.status === "승인 대기").length;
   const reviews = state.reviews.filter((r) => r.status === "확인 필요").length;
@@ -636,11 +654,22 @@ function renderApproval() {
     <h1 class="page-title">승인 대기</h1>
     ${reviews.length ? `<div class="panel"><h3>사람 확인 필요 (${reviews.length})</h3>
       <div class="table-wrap"><table><tbody>${reviews.map((r) => `<tr><td style="width:160px">${esc(r.sid ? displayName(studentOf(r.sid)) : "-")}</td><td>${esc(r.note)}</td><td style="width:90px"><button class="btn" data-review="${r.id}">해결</button></td></tr>`).join("")}</tbody></table></div></div>` : ""}
-    <div class="panel"><h3>메일 초안 (${drafts.length})</h3>${draftHtml}</div>
-    ${done.length ? `<div class="panel"><details><summary><b>처리 완료 ${done.length}건</b></summary>
+    <div class="panel"><div class="panel-head"><h3>메일 초안 (${drafts.length})</h3>${drafts.length ? `<button class="btn btn-danger" id="del-pending">대기 메일 모두 삭제</button>` : ""}</div>${draftHtml}</div>
+    ${done.length ? `<div class="panel"><div class="panel-head"><details style="flex:1"><summary><b>처리 완료 ${done.length}건</b></summary>
       <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>학생</th><th>종류</th><th>주</th><th>제목</th><th>상태</th></tr></thead><tbody>
       ${done.map((d) => `<tr><td>${esc(displayName(studentOf(d.sid)))}</td><td>${d.kind}</td><td>${weekLabel(d.week)}</td><td>${esc(d.subject)}</td><td><span class="badge ${d.status === "승인됨" ? "b-ok" : "b-muted"}">${d.status}</span></td></tr>`).join("")}
-      </tbody></table></div></details></div>` : ""}`;
+      </tbody></table></div></details><button class="btn btn-danger" id="del-done">처리 완료 기록 삭제</button></div></div>` : ""}`;
+
+  $("#del-pending")?.addEventListener("click", () => {
+    if (!confirm(`승인 대기 메일 ${drafts.length}건을 모두 삭제할까요?`)) return;
+    state.drafts = state.drafts.filter((d) => d.status !== "승인 대기");
+    save(); renderApproval(); toast("대기 메일 삭제");
+  });
+  $("#del-done")?.addEventListener("click", () => {
+    if (!confirm(`처리 완료 기록 ${done.length}건을 삭제할까요?`)) return;
+    state.drafts = state.drafts.filter((d) => d.status === "승인 대기");
+    save(); renderApproval(); toast("처리 완료 기록 삭제");
+  });
 
   document.querySelectorAll(".draft").forEach((el) => {
     const d = state.drafts.find((x) => x.id === el.dataset.id);
@@ -691,8 +720,18 @@ function renderSettings() {
       </div>
     </div>
     <div class="panel">
+      <h3>데이터 관리</h3>
+      <div class="data-ops">
+        <div><b>출결 기록</b><span class="small">${Object.keys(state.weeks).length}주, 면제 ${state.exemptions.length}건, 확인 필요 ${state.reviews.length}건</span><button class="btn btn-danger" data-wipe="att">삭제</button></div>
+        <div><b>메일 초안·승인 기록</b><span class="small">${state.drafts.length}건</span><button class="btn btn-danger" data-wipe="mail">삭제</button></div>
+        <div><b>Agent 대화</b><span class="small">${chat.messages.length}개</span><button class="btn btn-danger" data-wipe="chat">삭제</button></div>
+        <div><b>전체 비우기</b><span class="small">명단과 설정만 남김</span><button class="btn btn-danger" data-wipe="all">전체 삭제</button></div>
+        <div><b>예시 데이터 불러오기</b><span class="small">3주치 예시 출결</span><button class="btn" data-wipe="seed">불러오기</button></div>
+      </div>
+    </div>
+    <div class="panel">
       <div class="panel-head"><h3>학생 명단 (${state.students.length}명)</h3>
-        <div class="btn-row"><button class="btn" id="s-export">데이터 내보내기(JSON)</button><button class="btn btn-danger" id="s-reset">데이터 초기화</button></div></div>
+        <div class="btn-row"><button class="btn" id="s-export">데이터 내보내기(JSON)</button></div></div>
       <div class="table-wrap"><table><thead><tr><th>자리</th><th>이름</th><th>학번</th><th>시험</th><th>이메일</th></tr></thead>
       <tbody>${state.students.map((s) => `<tr><td>${placeLabel(s)}</td><td>${esc(s.name)}</td><td>${esc(s.studentNo)}</td><td>${esc(s.exam)}</td><td>${esc(s.email)}</td></tr>`).join("")}</tbody></table></div>
     </div>`;
@@ -716,11 +755,23 @@ function renderSettings() {
     a.download = "gosiban-data.json";
     a.click();
   });
-  $("#s-reset").addEventListener("click", () => {
-    if (!confirm("모든 출결·메일 기록을 처음 상태로 되돌릴까요?")) return;
-    state = buildSeedState(); resetChat(); scan = null;
-    save(); render(); toast("초기화 완료");
-  });
+  const WIPE = {
+    att: ["출결 기록(면제·확인 필요 포함)을 모두 삭제할까요?", () => { state.weeks = {}; state.exemptions = []; state.reviews = []; scan = null; }, "출결 기록 삭제"],
+    mail: ["메일 초안과 승인 기록을 모두 삭제할까요?", () => { state.drafts = []; }, "메일 기록 삭제"],
+    chat: ["Agent 대화를 모두 삭제할까요?", () => resetChat(), "대화 삭제"],
+    all: ["명단과 설정만 남기고 출결·메일·대화 기록을 모두 삭제할까요?", () => {
+      const keep = { students: state.students, settings: state.settings };
+      state = buildEmptyState(); state.students = keep.students;
+      state.settings = { ...keep.settings, currentWeek: state.settings.currentWeek };
+      resetChat(); scan = null; seatView = null;
+    }, "전체 삭제"],
+    seed: ["지금 기록을 지우고 3주치 예시 데이터를 불러올까요?", () => { state = buildSeedState(); resetChat(); scan = null; seatView = null; }, "예시 데이터 불러옴"],
+  };
+  document.querySelectorAll("[data-wipe]").forEach((b) => b.addEventListener("click", () => {
+    const [q, run, done] = WIPE[b.dataset.wipe];
+    if (!confirm(q)) return;
+    run(); save(); render(); toast(done);
+  }));
 }
 
 // ---------- 관리자 로그인 ----------
