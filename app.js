@@ -662,20 +662,20 @@ function renderAgent() {
   const draft = $("#chat-text")?.value || "";
   agentPanel.innerHTML = `
     <div class="ap-head">
-      <div class="ap-title"><span class="ap-face"><img src="assets/wow-face.png" alt="" width="48" height="48" /></span><h2>와우</h2></div>
+      <div class="ap-title"><span class="ap-face"><img src="assets/bull-face.png" alt="" width="48" height="48" /></span><h2>황소</h2></div>
       <div class="ap-tools">
         <button class="ap-btn" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화</button>
         <button class="ap-btn ap-close" id="agent-close" aria-label="닫기">닫기</button>
       </div>
     </div>
     <div class="chat ${chat.messages.length ? "" : "is-empty"}" id="chat"></div>
-    ${chat.messages.length ? "" : `<div class="examples"><div class="bubble ai ap-hello">안녕하세요, 와우예요.<br>출결 정산, 공결 반영, 메일 초안까지 말로 편하게 맡겨 주세요.</div><p>예를 들면</p>${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>`}
+    ${chat.messages.length ? "" : `<div class="examples"><div class="bubble ai ap-hello">안녕하세요, 황소예요.<br>출결 정산, 공결 반영, 메일 초안까지 말로 편하게 맡겨 주세요.</div><p>예를 들면</p>${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>`}
     ${pending ? `<a class="ap-pending" href="#approval">승인 대기 메일 ${pending}건 확인하기</a>` : ""}
     <div class="chat-input">
       <textarea id="chat-text" rows="2" placeholder="예: 이서연 9/14 저녁 공결증 왔어">${esc(draft)}</textarea>
       <button class="btn btn-primary" id="chat-send" ${chat.busy ? "disabled" : ""}>보내기</button>
     </div>
-    <p class="ap-credit">캐릭터 출처: 홍익대학교 홈페이지 (홍익 마스코트 디자인공모전 수상작)</p>`;
+    <p class="ap-credit">캐릭터 출처: 홍익대학교 홈페이지 (홍익대학교 캐릭터 황소)</p>`;
   renderChatLog();
   const ta = $("#chat-text");
   const send = () => { const t = ta.value; ta.value = ""; sendToAgent(t); };
