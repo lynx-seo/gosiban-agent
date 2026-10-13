@@ -186,3 +186,43 @@ test("Agent 반복: 학생 찾기 → 면제 → 정정 메일 초안 → 최종
   assert.equal(draft.amountCheck, "일치");
   assert.deepEqual(events.filter((e) => e === "call").length, 3);
 });
+
+test("공결 반영 후 승인 대기 경고 메일과 확인 필요가 같이 정리됨", async () => {
+  const { DAYS, PERIODS } = await import("../logic.js");
+  const s = buildSeedState();
+  const wk = "2026-09-28";
+  s.settings.currentWeek = wk;
+  const targets = weekSummary(s, wk).targets;
+  const one = targets.find((r) => r.absences.length === 1 && !r.cleaningMiss); // 결석 1번뿐인 학생
+  const many = targets.find((r) => r.absences.length >= 2);                   // 결석 여러 번인 학생
+  for (const r of [one, many]) {
+    const out = executeTool(s, "create_mail_draft", { student_id: r.sid, week: wk, kind: "경고", subject: "[고시반] 안내", body: `이번 주 벌금 ${r.total}원` });
+    assert.equal(out.created, true);
+  }
+  const ex = (r) => { const slot = r.absences[0]; return { student_id: r.sid, week: wk, day: DAYS[Math.floor(slot / 3)], period: PERIODS[slot % 3], type: "공결증", reason: "병원" }; };
+
+  // 1) 결석 1번뿐인 학생: 면제하면 경고 대상이 아니므로 대기 메일이 사라짐
+  const r1 = executeTool(s, "apply_exemption", ex(one));
+  assert.equal(r1.applied, true);
+  assert.match(r1.pending_mail_removed, /삭제/);
+  assert.equal(s.drafts.some((d) => d.sid === one.sid && d.status === "승인 대기"), false);
+
+  // 2) 결석 여러 번인 학생: 여전히 대상이라 메일은 남지만 '다시 작성 필요'로 표시
+  const r2 = executeTool(s, "apply_exemption", ex(many));
+  assert.match(r2.pending_mail_outdated, /create_mail_draft/);
+  const stale = s.drafts.find((d) => d.sid === many.sid && d.status === "승인 대기");
+  assert.equal(stale.stale, true);
+  // 새로 쓰면 교체되고 표시가 풀림
+  executeTool(s, "create_mail_draft", { student_id: many.sid, week: wk, kind: "경고", subject: "[고시반] 안내", body: "새 금액" });
+  const fresh = s.drafts.filter((d) => d.sid === many.sid && d.status === "승인 대기");
+  assert.equal(fresh.length, 1);
+  assert.ok(!fresh[0].stale);
+
+  // 3) 판독 불가 칸을 고치면 그 학생의 '확인 필요'가 해결됨
+  const unk = weekSummary(s, wk).rows.find((r) => r.unknown.length === 1 && !r.cleaningUnknown);
+  executeTool(s, "flag_for_review", { student_id: unk.sid, note: "9/29(화) 아침 칸 판독 불가" });
+  const slot = unk.unknown[0];
+  const r3 = executeTool(s, "set_attendance", { student_id: unk.sid, week: wk, day: DAYS[Math.floor(slot / 3)], period: PERIODS[slot % 3], value: "O" });
+  assert.match(r3.reviews_resolved, /1건/);
+  assert.equal(s.reviews.filter((r) => r.sid === unk.sid && r.status === "확인 필요").length, 0);
+});

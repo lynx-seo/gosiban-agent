@@ -178,6 +178,36 @@ export function weekHasApprovedMail(state, sid, week) {
   return state.drafts.some((d) => d.sid === sid && d.week === week && d.status === "승인됨");
 }
 
+// 출결이나 면제가 바뀐 뒤, 그 학생의 '승인 대기' 경고 메일과 '확인 필요' 항목을 맞춰요.
+// - 더 이상 경고 대상이 아니면 대기 중인 경고 메일을 지워요.
+// - 아직 대상이지만 금액이 바뀌었으면 '다시 작성 필요'로 표시해요(승인 못 하게).
+// - 판독 불가 칸이 다 풀렸으면 그 학생의 판독 관련 '확인 필요'를 해결 처리해요.
+// remove=false(좌석 화면에서 손으로 고칠 때)면 지우지 않고 '다시 작성 필요'로만 표시해요.
+export function syncStudent(state, sid, { remove = true } = {}) {
+  const out = { removed: [], stale: [], resolved: 0 };
+  const warnMin = state.settings.warnMin;
+  state.drafts = state.drafts.filter((d) => {
+    if (d.sid !== sid || d.kind !== "경고" || d.status !== "승인 대기") return true;
+    const total = studentWeek(state, sid, d.week).total;
+    const notTarget = total <= 0 || total < warnMin;
+    if (notTarget && remove) { out.removed.push(d.week); return false; }
+    const cum = cumulativeTotal(state, sid, d.week);
+    d.stale = notTarget || total !== d.weekFine || cum !== d.cumulative;
+    if (d.stale) out.stale.push(d.week);
+    return true;
+  });
+  const stillUnknown = sortedWeeks(state).some((wk) => {
+    const r = studentWeek(state, sid, wk);
+    return r.unknown.length > 0 || r.cleaningUnknown;
+  });
+  if (!stillUnknown) {
+    for (const r of state.reviews) {
+      if (r.sid === sid && r.status === "확인 필요" && /판독|확인 불가|알아볼 수 없/.test(r.note)) { r.status = "해결"; out.resolved++; }
+    }
+  }
+  return out;
+}
+
 // 메일 본문에 코드가 계산한 금액이 정확히 들어 있는지 검사 (LLM 실수 방지)
 export function checkDraftAmounts(body, amounts) {
   const text = String(body || "").replace(/\s/g, "");

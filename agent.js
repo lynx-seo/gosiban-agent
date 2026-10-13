@@ -3,7 +3,7 @@
 import {
   DAYS, PERIODS, slotIndex, slotLabel, slotDate, weekLabel, won,
   studentWeek, cumulativeTotal, weekSummary, matchStudent, findExemption,
-  weekHasApprovedMail, checkDraftAmounts, newId, sortedWeeks, wrapMailBody,
+  weekHasApprovedMail, checkDraftAmounts, newId, sortedWeeks, wrapMailBody, syncStudent,
 } from "./logic.js";
 
 const MAX_STEPS = 12;
@@ -126,7 +126,7 @@ export function systemPrompt(state) {
     "2. 학생은 항상 find_student로 먼저 찾는다. 동명이인이면 추측하지 말고 작업을 멈춘 뒤, 사용자에게 시험 유형을 묻고 그래도 겹치면 학번을 묻는다. 후보의 학번은 사용자에게 먼저 알려주지 않는다. 사용자가 답을 모르면 flag_for_review로 넘긴다.",
     "3. 메일 본문에는 인사말과 맺음말을 쓰지 않는다(코드가 붙인다). 메일은 초안까지만 만든다. 발송은 사람이 승인한다. 이메일 주소는 쓰지 않는다.",
     "4. '정산해줘' 요청이면: get_week_summary → 경고 대상마다 create_mail_draft(kind=경고) → 판독 불가 칸이 있으면 flag_for_review → 결과 보고.",
-    "5. 공결증/사전고지 반영 요청이면: find_student → apply_exemption → needs_correction_mail이 true면 create_mail_draft(kind=정정) → 결과 보고.",
+    "5. 공결증/사전고지 반영 요청이면: find_student → apply_exemption → needs_correction_mail이 true면 create_mail_draft(kind=정정). pending_mail_outdated가 있으면 그 주의 경고 메일을 create_mail_draft(kind=경고)로 새 금액에 맞게 다시 만든다. pending_mail_removed가 있으면 메일이 빠졌다고 보고한다. 출결 수정(set_attendance) 뒤에도 똑같이 한다.",
     "6. 주를 말할 때는 도구 결과의 week_label(예: '10월 1주차 (9/28~10/2)')을 그대로 쓴다. '2026-09-28 주차'처럼 날짜를 그대로 쓰지 않는다. 메일 제목 예: '[고시반] 10월 1주차 (9/28~10/2) 출결 벌금 안내'.",
     "7. 마지막 답변은 한국어로 짧게, 무엇을 했고 사람이 확인할 것이 무엇인지 정리한다.",
   ].join("\n");
@@ -153,6 +153,15 @@ function toSlot(day, period) {
   const p = PERIODS.indexOf(period);
   if (d < 0 || p < 0) throw new Error("요일(월~금)과 시간대(아침/점심/저녁/청소)를 확인하세요.");
   return slotIndex(d, p);
+}
+// 면제·출결 수정 뒤 승인 대기 메일과 확인 필요 항목 정리 결과를 Agent에게 알려줘요
+function followUp(state, sid) {
+  const r = syncStudent(state, sid);
+  const out = {};
+  if (r.removed.length) out.pending_mail_removed = `더 이상 경고 대상이 아니어서 승인 대기 중이던 경고 메일을 삭제함: ${r.removed.map(weekLabel).join(", ")}`;
+  if (r.stale.length) out.pending_mail_outdated = `승인 대기 중인 경고 메일의 금액이 바뀜: ${r.stale.map(weekLabel).join(", ")}. create_mail_draft(kind=경고)로 새 금액의 초안을 다시 만들 것`;
+  if (r.resolved) out.reviews_resolved = `판독 불가 칸이 모두 확인되어 '확인 필요' ${r.resolved}건을 해결 처리함`;
+  return out;
 }
 function describe(state, sid, week) {
   const r = studentWeek(state, sid, week);
@@ -243,6 +252,7 @@ export const TOOL_IMPL = {
       cumulative_fine_after: won(cumulativeTotal(state, s.id, wk)),
       needs_correction_mail: corr,
       message: corr ? "이 주의 경고 메일이 이미 승인되었습니다. 정정 메일 초안이 필요합니다." : "면제 반영 완료.",
+      ...followUp(state, s.id),
     };
   },
 
@@ -255,7 +265,7 @@ export const TOOL_IMPL = {
     const before = slot === "clean" ? w.clean[s.id] : w.att[s.id][slot];
     if (slot === "clean") w.clean[s.id] = value;
     else w.att[s.id][slot] = value;
-    return { updated: true, student: s.name, where: slot === "clean" ? "청소" : `${slotDate(wk, slot)} ${period}`, before, after: value, ...describe(state, s.id, wk) };
+    return { updated: true, student: s.name, where: slot === "clean" ? "청소" : `${slotDate(wk, slot)} ${period}`, before, after: value, ...describe(state, s.id, wk), ...followUp(state, s.id) };
   },
 
   create_mail_draft(state, { student_id, week, kind, subject, body }) {

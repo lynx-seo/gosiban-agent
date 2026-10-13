@@ -426,3 +426,6 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
 .agent-panel { word-break: keep-all; }
 .agent-panel .chat.is-empty { display: none; }
 .agent-panel .chat.is-empty + .examples { flex: 1; overflow-y: auto; border-top: 0; padding-top: 18px; }
+.draft.is-stale { border-left-color: var(--red); }
+.stale-note { background: #fff; border-left: 4px solid var(--red); padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+.stale-note b { display: block; color: #a3200f; margin-bottom: 2px; }

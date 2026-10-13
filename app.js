@@ -1,7 +1,7 @@
 import { buildSeedState, buildEmptyState, SEAT_LAYOUT } from "./data.js";
 import {
   DAYS, PERIODS, slotLabel, slotDate, weekLabel, won, sortedWeeks, weekSummary,
-  mergeVisionResult, mergeSeatVision, extractJson, humanizeDates, wrapMailBody, MAIL_DEFAULTS, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
+  mergeVisionResult, mergeSeatVision, extractJson, syncStudent, studentWeek, humanizeDates, wrapMailBody, MAIL_DEFAULTS, blankWeek, mondayOf, findExemption, studentsOnFloor, placeLabel, addDays,
 } from "./logic.js";
 import { runAgent, textOf } from "./agent.js";
 
@@ -379,6 +379,8 @@ function renderSeats() {
     if (period === 3) state.weeks[week].clean[sid] = MARK_CYCLE[state.weeks[week].clean[sid]] || "O";
     else { const arr = state.weeks[week].att[sid]; arr[day * 3 + period] = MARK_CYCLE[arr[day * 3 + period]] || "O"; }
     const st_ = studentOf(sid);
+    const sync = syncStudent(state, sid, { remove: false });
+    if (sync.stale.length) toast(`${st_?.name} 승인 대기 메일 금액이 바뀌었어요. 다시 작성이 필요해요.`);
     save(`좌석 출결 수정: ${st_?.name}(${st_?.floor}층 ${st_?.seat}번) ${slotDate(week, day * 3)} ${periodNames[period]}`); renderSeats();
     document.querySelector(`.seat[data-sid="${sid}"]`)?.focus();
   }));
@@ -539,6 +541,7 @@ function renderScan() {
   $("#scan-save")?.addEventListener("click", () => {
     state.weeks[week] = d;
     state.settings.currentWeek = week;
+    for (const st of state.students) syncStudent(state, st.id, { remove: false });
     save(`출결표 사진 확정: ${scan.readKeys.join(", ") || weekLabel(week)}`);
     toast(`${scan.readKeys.join(", ") || weekLabel(week)} 출결 저장`);
     seatView = { date: scan.date, floor: scan.floor, period: 0 };
@@ -691,7 +694,11 @@ function renderApproval() {
   const draftHtml = drafts.length ? drafts.map((d) => {
     const s = studentOf(d.sid);
     const ok = d.amountCheck === "일치";
-    return `<div class="draft" data-id="${d.id}">
+    const now = studentWeek(state, d.sid, d.week).total;
+    return `<div class="draft ${d.stale ? "is-stale" : ""}" data-id="${d.id}">
+      ${d.stale ? (now <= 0 || now < state.settings.warnMin
+        ? `<div class="stale-note"><b>출결이 바뀌어 더 이상 경고 대상이 아님</b> 지금 이번 주 벌금은 ${won(now)}이에요. 반려해 주세요.</div>`
+        : `<div class="stale-note"><b>출결이 바뀌어 다시 작성이 필요한 메일</b> 지금 이번 주 벌금은 ${won(now)}이에요. AI에게 "${esc(s?.name || "")} 경고 메일 다시 써줘"라고 해 주세요.</div>`) : ""}
       <div class="draft-head">
         <div class="draft-meta">
           <b>${esc(displayName(s))}</b>
@@ -707,7 +714,7 @@ function renderApproval() {
       <input type="text" class="d-subject" value="${esc(d.subject)}" />
       <textarea class="d-body">${esc(d.body)}</textarea>
       <div class="btn-row" style="margin-top:10px">
-        <button class="btn btn-primary" data-act="approve">승인</button>
+        <button class="btn btn-primary" data-act="approve" ${d.stale ? "disabled title=\"다시 작성 후 승인할 수 있어요\"" : ""}>승인</button>
         <button class="btn" data-act="mail">메일 앱으로 열기</button>
         <button class="btn" data-act="copy">본문 복사</button>
         <button class="btn btn-danger" data-act="reject">반려</button>
