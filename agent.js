@@ -6,7 +6,8 @@ import {
   weekHasApprovedMail, checkDraftAmounts, newId, sortedWeeks, wrapMailBody, syncStudent,
 } from "./logic.js";
 
-const MAX_STEPS = 12;
+// 경고 대상이 많으면 메일 초안만 수십 번 써야 해서 넉넉하게 둬요
+const MAX_STEPS = 40;
 
 const weekParam = {
   type: "string",
