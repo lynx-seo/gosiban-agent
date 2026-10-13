@@ -482,7 +482,7 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: url(assets/ride-bg.png) no-repeat center 58% / auto min(80vh, 110vw);
-  opacity: .07; mix-blend-mode: multiply; /* 그림의 흰 바탕은 화면에서 안 보이게 */
+  opacity: .14; mix-blend-mode: multiply; /* 그림의 흰 바탕은 화면에서 안 보이게 */
 }
 @media print { body::before { display: none; } }
 /* 왼쪽 메뉴를 화면 왼쪽 끝으로 붙이기 (넓은 화면에서 왼쪽 여백 없애기) */
