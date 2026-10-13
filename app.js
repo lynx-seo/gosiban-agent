@@ -662,7 +662,7 @@ function renderAgent() {
   const draft = $("#chat-text")?.value || "";
   agentPanel.innerHTML = `
     <div class="ap-head">
-      <div class="ap-title"><span class="ap-face"><img src="assets/wow-face.png" alt="" width="48" height="48" /></span><div><h2>AI 에이전트</h2><p>말로 시키면 정산·면제·메일 초안까지</p></div></div>
+      <div class="ap-title"><span class="ap-face"><img src="assets/wow-face.png" alt="" width="48" height="48" /></span><div><h2>와우</h2><p>AI 에이전트 · 정산·면제·메일 초안까지</p></div></div>
       <div class="ap-tools">
         <button class="ap-btn" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화</button>
         <button class="ap-btn ap-close" id="agent-close" aria-label="닫기">닫기</button>
