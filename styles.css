@@ -348,3 +348,6 @@ body.locked .shell .page { padding-left: 32px; }
 .data-ops > div { display: grid; grid-template-columns: 200px 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--gray-1); }
 .data-ops > div:last-child { border-bottom: 0; }
 @media (max-width: 600px) { .data-ops > div { grid-template-columns: 1fr auto; } .data-ops .small { grid-column: 1; } }
+
+.log-table td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--gray-4); width: 190px; }
+.log-table td:nth-child(2) { white-space: nowrap; width: 120px; }

@@ -35,12 +35,19 @@ export function requireSameSite(req) {
 }
 
 // ---------- 관리자 계정 (Vercel 환경 변수) ----------
-function adminAccount() {
-  const id = process.env.ADMIN_ID;
-  const password = process.env.ADMIN_PASSWORD;
-  if (id && password) return { id, password };
-  if (process.env.VERCEL) throw new HttpError(500, "ADMIN_ID와 ADMIN_PASSWORD 환경 변수를 Vercel에 넣어 주세요.");
-  return { id: "admin", password: "admin1234" }; // 내 컴퓨터에서 시험할 때만
+// ADMIN_ACCOUNTS = "아이디:비밀번호,아이디2:비밀번호2" 처럼 여러 명을 넣을 수 있어요.
+// 예전처럼 ADMIN_ID와 ADMIN_PASSWORD 한 쌍만 넣어도 돼요.
+export function adminAccounts(env = process.env) {
+  const list = [];
+  for (const pair of String(env.ADMIN_ACCOUNTS || "").split(",")) {
+    const i = pair.indexOf(":");
+    if (i > 0) list.push({ id: pair.slice(0, i).trim(), password: pair.slice(i + 1).trim() });
+  }
+  if (env.ADMIN_ID && env.ADMIN_PASSWORD) list.push({ id: env.ADMIN_ID.trim(), password: env.ADMIN_PASSWORD });
+  const valid = list.filter((a) => a.id && a.password);
+  if (valid.length) return valid;
+  if (env.VERCEL) throw new HttpError(500, "ADMIN_ACCOUNTS(또는 ADMIN_ID와 ADMIN_PASSWORD) 환경 변수를 Vercel에 넣어 주세요.");
+  return [{ id: "admin", password: "admin1234" }, { id: "admin2", password: "admin1234" }]; // 내 컴퓨터에서 시험할 때만
 }
 
 function secret() {
@@ -55,21 +62,28 @@ function same(a, b) {
   return crypto.timingSafeEqual(digest(a), digest(b)); // 길이와 상관없이 같은 시간에 비교
 }
 
+// 맞는 계정이 있으면 그 아이디를, 없으면 null을 돌려줘요
 export function checkCredentials(id, password) {
-  const admin = adminAccount();
-  const okId = same(id, admin.id);
-  const okPw = same(password, admin.password);
-  return okId && okPw;
+  let found = null;
+  for (const admin of adminAccounts()) {
+    const okId = same(id, admin.id);
+    const okPw = same(password, admin.password);
+    if (okId && okPw) found = admin.id;
+  }
+  return found;
 }
 
 // ---------- 로그인 쿠키 (서명해서 위조를 막아요) ----------
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
 const sign = (data) => b64(crypto.createHmac("sha256", secret()).update(data).digest());
 // 관리자 비밀번호를 바꾸면 기존 로그인은 모두 끊기도록 비밀번호 지문을 넣어요
-const pwPrint = () => b64(digest(`${adminAccount().id}:${adminAccount().password}`)).slice(0, 12);
+const pwPrint = (a) => b64(digest(`${a.id}:${a.password}`)).slice(0, 12);
+const accountOf = (id) => adminAccounts().find((a) => a.id === id);
 
-export function makeSessionToken(now = Date.now()) {
-  const payload = b64(JSON.stringify({ u: adminAccount().id, p: pwPrint(), exp: now + SESSION_HOURS * 3600e3 }));
+export function makeSessionToken(id, now = Date.now()) {
+  const a = accountOf(id);
+  if (!a) throw new HttpError(401, "없는 관리자 계정이에요.");
+  const payload = b64(JSON.stringify({ u: a.id, p: pwPrint(a), exp: now + SESSION_HOURS * 3600e3 }));
   return `${payload}.${sign(payload)}`;
 }
 
@@ -80,7 +94,8 @@ export function readSessionToken(token, now = Date.now()) {
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString());
-    if (!data.exp || data.exp < now || data.p !== pwPrint()) return null;
+    const a = accountOf(data.u);
+    if (!a || !data.exp || data.exp < now || data.p !== pwPrint(a)) return null;
     return data;
   } catch {
     return null;
@@ -91,16 +106,20 @@ function cookieAttrs(req) {
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || "");
   return `Path=/; HttpOnly; SameSite=Strict${local ? "" : "; Secure"}`;
 }
-export function setSessionCookie(req, res) {
-  res.setHeader("Set-Cookie", `gosiban_session=${makeSessionToken()}; Max-Age=${SESSION_HOURS * 3600}; ${cookieAttrs(req)}`);
+export function setSessionCookie(req, res, id) {
+  res.setHeader("Set-Cookie", `gosiban_session=${makeSessionToken(id)}; Max-Age=${SESSION_HOURS * 3600}; ${cookieAttrs(req)}`);
 }
 export function clearSessionCookie(req, res) {
   res.setHeader("Set-Cookie", `gosiban_session=; Max-Age=0; ${cookieAttrs(req)}`);
 }
 
-export function isLoggedIn(req) {
+// 로그인한 관리자 아이디 (로그인 안 했으면 null)
+export function sessionUser(req) {
   const m = String(req.headers.cookie || "").match(/(?:^|;\s*)gosiban_session=([^;]+)/);
-  return Boolean(m && readSessionToken(m[1]));
+  return (m && readSessionToken(m[1])?.u) || null;
+}
+export function isLoggedIn(req) {
+  return Boolean(sessionUser(req));
 }
 
 export function requireAdmin(req) {

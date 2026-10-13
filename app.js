@@ -7,6 +7,8 @@ import { runAgent, textOf } from "./agent.js";
 
 const STORE_KEY = "gosiban-agent-state-v4";
 const CHAT_KEY = "gosiban-agent-chat-v1";
+const LOG_KEY = "gosiban-agent-log-v1"; // 관리자 기록 (데이터 삭제 버튼으로 지워지지 않아요)
+const LOG_MAX = 5000;
 
 // ---------- 저장 (이 브라우저에 저장됩니다) ----------
 let me = null;      // 로그인 상태
@@ -31,8 +33,19 @@ function loadState() {
   } catch {}
   return buildSeedState();
 }
-function save() {
+// ---------- 관리자 기록 ----------
+function loadLog() {
+  try { const l = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+function logAction(action) {
+  const log = loadLog();
+  log.push({ at: new Date().toISOString(), who: me?.name || "-", action });
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-LOG_MAX))); } catch {}
+}
+
+function save(action) {
   if (!state) return;
+  if (action) logAction(action);
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
   updateCounts();
 }
@@ -107,7 +120,7 @@ $("#week-select").addEventListener("change", (e) => {
 });
 
 // ---------- 화면 전환 ----------
-const VIEWS = { dashboard: "출결 현황", seats: "당일 좌석 출결", scan: "출결표 사진 읽기", agent: "Agent에게 시키기", approval: "승인 대기", settings: "설정과 명단" };
+const VIEWS = { dashboard: "출결 현황", seats: "당일 좌석 출결", scan: "출결표 사진 읽기", agent: "Agent에게 시키기", approval: "승인 대기", settings: "설정과 명단", logs: "관리자 기록" };
 function currentView() {
   const v = location.hash.replace("#", "");
   return VIEWS[v] ? v : "dashboard";
@@ -123,7 +136,7 @@ function render() {
   document.title = `${VIEWS[v]} | 미래인재센터 출결관리`;
   fillWeekSelect();
   updateCounts();
-  ({ dashboard: renderDashboard, seats: renderSeats, scan: renderScan, agent: renderAgent, approval: renderApproval, settings: renderSettings })[v]();
+  ({ dashboard: renderDashboard, seats: renderSeats, scan: renderScan, agent: renderAgent, approval: renderApproval, settings: renderSettings, logs: renderLogs })[v]();
 }
 
 // ---------- 대시보드 ----------
@@ -575,7 +588,7 @@ async function sendToAgent(text) {
           chat.messages.push({ role: "tool", name: e.name, args: chat.lastArgs, result: e.result });
           const changes = { apply_exemption: "면제 처리", set_attendance: "출결 수정", create_mail_draft: "메일 초안 작성", flag_for_review: "확인 필요 등록" };
           const ok = changes[e.name] && !e.result?.error && e.result?.applied !== false && e.result?.created !== false;
-          if (ok) save(`Agent ${changes[e.name]}: ${e.result.student || e.result.to || e.result.where || ""}`);
+          if (ok) save(`Agent ${changes[e.name]}: ${agentLogDetail(e.name, chat.lastArgs || {}, e.result)}`);
           saveChat(); renderChatLog();
         }
       },
@@ -663,17 +676,22 @@ function renderApproval() {
   $("#del-pending")?.addEventListener("click", () => {
     if (!confirm(`승인 대기 메일 ${drafts.length}건을 모두 삭제할까요?`)) return;
     state.drafts = state.drafts.filter((d) => d.status !== "승인 대기");
-    save(); renderApproval(); toast("대기 메일 삭제");
+    save(`승인 대기 메일 ${drafts.length}건 삭제`); renderApproval(); toast("대기 메일 삭제");
   });
   $("#del-done")?.addEventListener("click", () => {
     if (!confirm(`처리 완료 기록 ${done.length}건을 삭제할까요?`)) return;
     state.drafts = state.drafts.filter((d) => d.status === "승인 대기");
-    save(); renderApproval(); toast("처리 완료 기록 삭제");
+    save(`처리 완료 기록 ${done.length}건 삭제`); renderApproval(); toast("처리 완료 기록 삭제");
   });
 
   document.querySelectorAll(".draft").forEach((el) => {
     const d = state.drafts.find((x) => x.id === el.dataset.id);
-    const sync = () => { d.subject = $(".d-subject", el).value; d.body = $(".d-body", el).value; save(); };
+    const sync = () => {
+      const subject = $(".d-subject", el).value, body = $(".d-body", el).value;
+      if (subject === d.subject && body === d.body) return;
+      d.subject = subject; d.body = body;
+      save(`메일 초안 수정: ${studentOf(d.sid)?.name || "-"} (${d.kind})`);
+    };
     $(".d-subject", el).addEventListener("change", sync);
     $(".d-body", el).addEventListener("change", sync);
     el.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
@@ -728,6 +746,7 @@ function renderSettings() {
         <div><b>전체 비우기</b><span class="small">명단과 설정만 남김</span><button class="btn btn-danger" data-wipe="all">전체 삭제</button></div>
         <div><b>예시 데이터 불러오기</b><span class="small">3주치 예시 출결</span><button class="btn" data-wipe="seed">불러오기</button></div>
       </div>
+      <p class="small" style="margin-top:10px">관리자 기록은 삭제되지 않음</p>
     </div>
     <div class="panel">
       <div class="panel-head"><h3>학생 명단 (${state.students.length}명)</h3>
@@ -739,14 +758,14 @@ function renderSettings() {
     st.finePerAbsence = Number($("#s-abs").value) || 0;
     st.finePerCleaning = Number($("#s-clean").value) || 0;
     st.warnMin = Number($("#s-warn").value) || 0;
-    save(); toast("규칙 저장");
+    save(`벌금 규칙 변경: 결석 ${won(st.finePerAbsence)}, 청소 ${won(st.finePerCleaning)}, 경고 기준 ${won(st.warnMin)}`); toast("규칙 저장");
   });
   $("#m-save").addEventListener("click", () => {
     st.mailGreeting = $("#m-greet").value.trim();
     st.mailClosing = $("#m-close").value.trim();
     st.mailClosingFix = $("#m-close-fix").value.trim();
     for (const d of state.drafts) if (d.status === "승인 대기") d.body = wrapMailBody(st, d.kind, d.body);
-    save(); toast("머리말·맺음말 저장");
+    save("메일 머리말·맺음말 변경"); toast("머리말·맺음말 저장");
   });
   $("#s-export").addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -770,8 +789,48 @@ function renderSettings() {
   document.querySelectorAll("[data-wipe]").forEach((b) => b.addEventListener("click", () => {
     const [q, run, done] = WIPE[b.dataset.wipe];
     if (!confirm(q)) return;
-    run(); save(); render(); toast(done);
+    run(); save(`데이터 관리: ${done}`); render(); toast(done);
   }));
+}
+
+// ---------- 관리자 기록 ----------
+function agentLogDetail(name, args, result) {
+  const who = displayName(studentOf(args.student_id));
+  const wk = args.week && state.weeks[args.week] ? ` ${weekLabel(args.week)}` : "";
+  if (name === "apply_exemption") return `${who} ${result.where || ""} (${result.type || args.type || ""})`;
+  if (name === "set_attendance") return `${who} ${result.where || ""} ${result.before ?? ""}→${result.after ?? ""}`;
+  if (name === "create_mail_draft") return `${who} ${args.kind || ""} 메일${wk}`;
+  if (name === "flag_for_review") return String(args.note || "").slice(0, 60);
+  return "";
+}
+let logWho = "";
+function renderLogs() {
+  const all = loadLog().reverse();
+  const admins = [...new Set(all.map((l) => l.who))];
+  if (logWho && !admins.includes(logWho)) logWho = "";
+  const rows = logWho ? all.filter((l) => l.who === logWho) : all;
+  const fmt = (iso) => new Date(iso).toLocaleString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  $("#view").innerHTML = `
+    <h1 class="page-title">관리자 기록</h1>
+    <div class="panel">
+      <div class="panel-head">
+        <label class="field">관리자<select id="log-who"><option value="">전체 (${all.length})</option>${admins.map((a) => `<option value="${esc(a)}" ${a === logWho ? "selected" : ""}>${esc(a)} (${all.filter((l) => l.who === a).length})</option>`).join("")}</select></label>
+        <button class="btn" id="log-export" ${rows.length ? "" : "disabled"}>엑셀용 내보내기(CSV)</button>
+      </div>
+      ${rows.length ? `<div class="table-wrap"><table class="log-table"><thead><tr><th>시간</th><th>관리자</th><th>한 일</th></tr></thead><tbody>
+        ${rows.map((l) => `<tr><td>${fmt(l.at)}</td><td><b>${esc(l.who)}</b></td><td>${esc(l.action)}</td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty">기록 없음</div>`}
+      <p class="small" style="margin-top:12px">이 브라우저에서 한 일만 기록됨</p>
+    </div>`;
+  $("#log-who").addEventListener("change", (e) => { logWho = e.target.value; renderLogs(); });
+  $("#log-export").addEventListener("click", () => {
+    const cell = (t) => `"${String(t).replace(/"/g, '""')}"`;
+    const csv = "\ufeff" + [["시간", "관리자", "한 일"], ...rows.map((l) => [fmt(l.at), l.who, l.action])].map((r) => r.map(cell).join(",")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `관리자기록-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+  });
 }
 
 // ---------- 관리자 로그인 ----------
@@ -799,7 +858,7 @@ function showLogin(message = "") {
     $("#l-btn").disabled = true;
     try {
       const r = await api("/api/auth", { method: "POST", body: { action: "login", id: $("#l-id").value, password: $("#l-pw").value } });
-      afterLogin(r.user);
+      afterLogin(r.user, true);
     } catch (err) {
       $("#l-msg").textContent = err.message;
       $("#l-btn").disabled = false;
@@ -808,13 +867,15 @@ function showLogin(message = "") {
   });
 }
 
-function afterLogin(user) {
+function afterLogin(user, fresh = false) {
   me = user;
+  if (fresh) logAction("로그인");
   state = loadState();
   save(); // 처음 데이터와 정리한 초안을 바로 저장
   chat = loadChat();
   $("#who").innerHTML = `<span><b>${esc(me.name)}</b> 로그인 중</span><button class="btn-link" id="logout">로그아웃</button>`;
   $("#logout").addEventListener("click", async () => {
+    logAction("로그아웃");
     try { await api("/api/auth", { method: "POST", body: { action: "logout" } }); } catch {}
     showLogin("로그아웃했어요.");
   });
