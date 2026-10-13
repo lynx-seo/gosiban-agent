@@ -485,3 +485,8 @@ body::before {
   opacity: .07; mix-blend-mode: multiply; /* 그림의 흰 바탕은 화면에서 안 보이게 */
 }
 @media print { body::before { display: none; } }
+/* 왼쪽 메뉴를 화면 왼쪽 끝으로 붙이기 (넓은 화면에서 왼쪽 여백 없애기) */
+.shell, .band-inner { max-width: none; }
+.side { padding-left: 20px; }
+.band-inner { padding-left: 20px; padding-right: 32px; }
+@media (min-width: 901px) { .shell .page { padding-right: 40px; } }
