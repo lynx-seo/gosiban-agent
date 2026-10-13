@@ -466,3 +466,6 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
   .agent-fab img { width: 72px; height: 72px; }
   .agent-fab-tip { right: 78px; }
 }
+.ap-head { align-items: center; }
+.ap-head h2 { font-size: 22px; }
+.agent-panel .ap-hello { align-self: flex-start; max-width: 100%; margin-bottom: 14px; font-size: 15px; line-height: 1.6; background: var(--gray-1); white-space: normal; }
