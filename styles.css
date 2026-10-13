@@ -512,3 +512,9 @@ body::before {
 .sc-err td { color: #a3200f; }
 .sc-done { margin: 0; color: #157a45; font-weight: 700; }
 .sheets-card .check { font-size: 13.5px; }
+
+/* 좌석 출결 아래 원본 사진 */
+.seat-photo { margin-top: 28px; }
+.seat-photo .photo-box { min-height: 160px; background: var(--gray-1); }
+.seat-photo .photo-box img { max-height: 520px; cursor: zoom-in; }
+.seat-photo .photo-box.zoom img { max-height: none; width: 100%; cursor: zoom-out; }

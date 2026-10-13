@@ -364,7 +364,20 @@ function renderSeats() {
     <section class="sheet">
       <div class="sheet-head"><h2>${floor}층, ${weekend ? date : slotDate(week, day * 3)} ${periodNames[period]}</h2>${legendHtml}</div>
       ${body}
-    </section>`;
+    </section>
+    ${weekend ? "" : `<section class="sheet seat-photo">
+      <div class="sheet-head"><h2>원본 출결표 사진</h2><span class="small">${floor}층, ${slotDate(week, day * 3)}</span></div>
+      <div class="photo-box" id="seat-photo"><span class="small">불러오는 중</span></div>
+    </section>`}`;
+
+  if (!weekend) photoGet(date, floor).then((p) => {
+    const box = $("#seat-photo");
+    if (!box || seatView.date !== date || seatView.floor !== floor) return;
+    box.innerHTML = p?.url
+      ? `<img src="${p.url}" alt="${floor}층 ${esc(slotDate(week, day * 3))} 원본 출결표" title="눌러서 크게 보기" />`
+      : `<span class="small">이 날짜·층 사진 없음. 황소 대화창이나 출결표 판독에서 저장하면 여기에 붙어요</span>`;
+    box.querySelector("img")?.addEventListener("click", (e) => e.currentTarget.parentElement.classList.toggle("zoom"));
+  });
 
   $("#seat-date").addEventListener("change", (e) => { if (e.target.value) { seatView.date = e.target.value; renderSeats(); } });
   document.querySelectorAll("[data-sfloor]").forEach((b) => b.addEventListener("click", () => { seatView.floor = Number(b.dataset.sfloor); renderSeats(); }));
@@ -384,6 +397,47 @@ function renderSeats() {
     save(`좌석 출결 수정: ${st_?.name}(${st_?.floor}층 ${st_?.seat}번) ${slotDate(week, day * 3)} ${periodNames[period]}`); renderSeats();
     document.querySelector(`.seat[data-sid="${sid}"]`)?.focus();
   }));
+}
+
+// ---------- 원본 출결표 사진 보관 ----------
+// 사진은 커서 localStorage 대신 브라우저의 IndexedDB에 날짜·층별로 보관해요.
+const PHOTO_DB = "gosiban-photos";
+function photoDb() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(PHOTO_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("photos");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function photoTx(mode, fn) {
+  const db = await photoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("photos", mode);
+    const req = fn(tx.objectStore("photos"));
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+const photoKey = (date, floor) => `${date}|${floor}`;
+const photoPut = (date, floor, url) => photoTx("readwrite", (st) => st.put({ url, savedAt: new Date().toISOString() }, photoKey(date, floor))).catch(() => {});
+const photoGet = (date, floor) => photoTx("readonly", (st) => st.get(photoKey(date, floor))).catch(() => null);
+const photoClear = () => photoTx("readwrite", (st) => st.clear()).catch(() => {});
+
+// 보관용으로 조금 더 작게 (글자는 읽히는 정도)
+function shrinkDataUrl(url, max = 1800, q = 0.78) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", q));
+    };
+    img.onerror = () => resolve(url);
+    img.src = url;
+  });
 }
 
 // ---------- 출결표 판독 ----------
@@ -541,6 +595,7 @@ function renderScan() {
   $("#scan-save")?.addEventListener("click", () => {
     state.weeks[week] = d;
     state.settings.currentWeek = week;
+    if (scan.image) shrinkDataUrl(scan.image).then((u) => photoPut(scan.date, scan.floor, u));
     for (const st of state.students) syncStudent(state, st.id, { remove: false });
     save(`출결표 사진 확정: ${scan.readKeys.join(", ") || weekLabel(week)}`);
     toast(`${scan.readKeys.join(", ") || weekLabel(week)} 출결 저장`);
@@ -711,6 +766,7 @@ function renderAgent() {
 // 사진만 올리면 AI(Gemini)가 종이에 손으로 쓴 날짜·요일·층과 좌석별 출결을 읽어요.
 // 저장은 사람이 결과를 보고 '저장' 버튼을 눌러야 돼요.
 let attached = []; // 보내기 전 첨부한 사진 [{name, url}]
+const sheetPhotos = new Map(); // 판독 결과 id → [{date, floor, url}] (저장 누를 때 보관소로)
 
 function autoVisionPrompt() {
   const list = (f) => studentsOnFloor(state, f).map((s) => `${s.seat}|${s.name}`).join("\n");
@@ -796,6 +852,7 @@ async function readSheetsInChat(files, text) {
       const roster = studentsOnFloor(state, floor);
       let x = 0, q = 0;
       for (const st of roster) for (let p = 0; p < 3; p++) { const v = merged.week.att[st.id][di * 3 + p]; if (v === "X") x++; if (v === "?") q++; }
+      row.photo = files[i].url;
       Object.assign(row, { date, floor, week: wk, label: `${slotDate(wk, di * 3)} ${floor}층`, x, q,
         issues: [...issues, ...merged.issues, ...(parsed.notes ? [`AI 메모: ${parsed.notes}`] : [])] });
     } catch (e) {
@@ -810,7 +867,10 @@ async function readSheetsInChat(files, text) {
 
   prog.done = true;
   prog.text = `출결표 ${files.length}장 읽기 완료`;
-  chat.messages.push({ role: "sheets", id: newId("sh"), sheets, weeks, cleaning, followUp: text.trim(), saved: false });
+  const id = newId("sh");
+  sheetPhotos.set(id, sheets.filter((r) => r.photo).map((r) => ({ date: r.date, floor: r.floor, url: r.photo })));
+  for (const r of sheets) delete r.photo; // 대화 기록(localStorage)에는 사진을 넣지 않아요
+  chat.messages.push({ role: "sheets", id, sheets, weeks, cleaning, followUp: text.trim(), saved: false });
   chat.busy = false; updateFab(); saveChat(); renderAgent();
 }
 
@@ -824,7 +884,7 @@ function sheetsCardHtml(m) {
       ? `<tr class="sc-err"><td colspan="3">${esc(r.file)}: ${esc(r.error)}</td></tr>`
       : `<tr><td>${esc(r.label)}</td><td>결석 <b>${r.x}</b></td><td>${r.q ? `<span class="tag tag-yellow">확인 ${r.q}</span>` : "확인 0"}</td></tr>${r.issues.length ? `<tr class="sc-note"><td colspan="3">${r.issues.map(esc).join("<br>")}</td></tr>` : ""}`).join("")}
     </tbody></table>
-    ${m.saved ? `<p class="sc-done">저장했어요. 좌석 출결 화면에서 칸을 눌러 고칠 수 있어요.</p>` : ok.length ? `
+    ${m.saved ? `<p class="sc-done">저장했어요. 좌석 출결 화면 아래에 원본 사진을 붙였으니, 노란 칸을 사진과 비교해서 눌러 고쳐 주세요.</p>` : ok.length ? `
       ${newWeeks.map((wk) => `<label class="check"><input type="checkbox" data-sheets-clean="${m.id}" data-week="${wk}" ${m.cleaning[wk] ? "checked" : ""} />${esc(weekLabel(wk))} 청소 있었음</label>`).join("")}
       <p class="small">확인 필요 칸은 저장 후 좌석 출결 화면에서 원본과 비교해 고쳐 주세요.</p>
       <div class="btn-row"><button class="btn btn-primary" data-sheets-save="${m.id}">확인했어요, 저장</button></div>
@@ -848,8 +908,15 @@ function saveSheets(id) {
   for (const st of state.students) syncStudent(state, st.id, { remove: false });
   save(`황소 출결표 판독 저장: ${ok.map((r) => r.label).join(", ")}`);
   m.saved = true; delete m.weeks;
+  const photos = sheetPhotos.get(id) || [];
+  sheetPhotos.delete(id);
+  Promise.all(photos.map(async (ph) => photoPut(ph.date, ph.floor, await shrinkDataUrl(ph.url)))).then(() => {
+    // 저장한 첫 장의 좌석 출결 화면을 열어서 바로 사진과 비교할 수 있게
+    const first = ok.find((r) => r.q > 0) || ok[0];
+    if (first) { seatView = { date: first.date, floor: first.floor, period: 0 }; if (location.hash !== "#seats") location.hash = "#seats"; else render(); }
+  });
   saveChat(); render(); renderAgent();
-  toast(`출결표 ${ok.length}장 저장`);
+  toast(`출결표 ${ok.length}장 저장${photos.length ? ", 원본 사진도 좌석 출결에 붙였어요" : ""}`);
   if (m.followUp && !/^(출결표\s*)?(읽어|판독)/.test(m.followUp)) sendToAgent(m.followUp);
 }
 
@@ -970,7 +1037,7 @@ function renderSettings() {
     <div class="panel">
       <h3>데이터 관리</h3>
       <div class="data-ops">
-        <div><b>출결 기록</b><span class="small">${Object.keys(state.weeks).length}주, 면제 ${state.exemptions.length}건, 확인 필요 ${state.reviews.length}건</span><button class="btn btn-danger" data-wipe="att">삭제</button></div>
+        <div><b>출결 기록</b><span class="small">원본 사진 포함, ${Object.keys(state.weeks).length}주, 면제 ${state.exemptions.length}건, 확인 필요 ${state.reviews.length}건</span><button class="btn btn-danger" data-wipe="att">삭제</button></div>
         <div><b>메일 초안·승인 기록</b><span class="small">${state.drafts.length}건</span><button class="btn btn-danger" data-wipe="mail">삭제</button></div>
         <div><b>Agent 대화</b><span class="small">${chat.messages.length}개</span><button class="btn btn-danger" data-wipe="chat">삭제</button></div>
         <div><b>전체 비우기</b><span class="small">명단과 설정만 남김</span><button class="btn btn-danger" data-wipe="all">전체 삭제</button></div>
@@ -1005,16 +1072,16 @@ function renderSettings() {
     a.click();
   });
   const WIPE = {
-    att: ["출결 기록(면제·확인 필요 포함)을 모두 삭제할까요?", () => { state.weeks = {}; state.exemptions = []; state.reviews = []; scan = null; }, "출결 기록 삭제"],
+    att: ["출결 기록(면제·확인 필요 포함)을 모두 삭제할까요?", () => { state.weeks = {}; state.exemptions = []; state.reviews = []; scan = null; photoClear(); }, "출결 기록 삭제"],
     mail: ["메일 초안과 승인 기록을 모두 삭제할까요?", () => { state.drafts = []; }, "메일 기록 삭제"],
     chat: ["Agent 대화를 모두 삭제할까요?", () => resetChat(), "대화 삭제"],
     all: ["명단과 설정만 남기고 출결·메일·대화 기록을 모두 삭제할까요?", () => {
       const keep = { students: state.students, settings: state.settings };
       state = buildEmptyState(); state.students = keep.students;
       state.settings = { ...keep.settings, currentWeek: state.settings.currentWeek };
-      resetChat(); scan = null; seatView = null;
+      resetChat(); scan = null; seatView = null; photoClear();
     }, "전체 삭제"],
-    seed: ["지금 기록을 지우고 3주치 예시 데이터를 불러올까요?", () => { state = buildSeedState(); resetChat(); scan = null; seatView = null; }, "예시 데이터 불러옴"],
+    seed: ["지금 기록을 지우고 3주치 예시 데이터를 불러올까요?", () => { state = buildSeedState(); resetChat(); scan = null; seatView = null; photoClear(); }, "예시 데이터 불러옴"],
   };
   document.querySelectorAll("[data-wipe]").forEach((b) => b.addEventListener("click", () => {
     const [q, run, done] = WIPE[b.dataset.wipe];
