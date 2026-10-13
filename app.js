@@ -662,7 +662,7 @@ function renderAgent() {
   const draft = $("#chat-text")?.value || "";
   agentPanel.innerHTML = `
     <div class="ap-head">
-      <div><h2>AI 에이전트</h2><p>말로 시키면 정산, 면제, 메일 초안까지</p></div>
+      <div class="ap-title"><span class="ap-face"><img src="assets/wow-face.png" alt="" width="48" height="48" /></span><div><h2>AI 에이전트</h2><p>말로 시키면 정산·면제·메일 초안까지</p></div></div>
       <div class="ap-tools">
         <button class="ap-btn" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화</button>
         <button class="ap-btn ap-close" id="agent-close" aria-label="닫기">닫기</button>
@@ -674,7 +674,8 @@ function renderAgent() {
     <div class="chat-input">
       <textarea id="chat-text" rows="2" placeholder="예: 이서연 9/14 저녁 공결증 왔어">${esc(draft)}</textarea>
       <button class="btn btn-primary" id="chat-send" ${chat.busy ? "disabled" : ""}>보내기</button>
-    </div>`;
+    </div>
+    <p class="ap-credit">캐릭터 출처: 홍익대학교 홈페이지 (홍익 마스코트 디자인공모전 수상작)</p>`;
   renderChatLog();
   const ta = $("#chat-text");
   const send = () => { const t = ta.value; ta.value = ""; sendToAgent(t); };
