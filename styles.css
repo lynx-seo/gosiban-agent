@@ -482,6 +482,6 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: url(assets/ride-bg.png) no-repeat center 58% / auto min(80vh, 110vw);
-  opacity: .07;
+  opacity: .07; mix-blend-mode: multiply; /* 그림의 흰 바탕은 화면에서 안 보이게 */
 }
 @media print { body::before { display: none; } }
