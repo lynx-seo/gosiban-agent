@@ -469,3 +469,12 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
 .ap-head { align-items: center; }
 .ap-head h2 { font-size: 22px; }
 .agent-panel .ap-hello { align-self: flex-start; max-width: 100%; margin-bottom: 14px; font-size: 15px; line-height: 1.6; background: var(--gray-1); white-space: normal; }
+/* 와우 얼굴 버튼 크게 */
+.agent-fab { width: 124px; height: 124px; right: 28px; bottom: 24px; }
+.agent-fab img { width: 124px; height: 124px; }
+.agent-fab-tip { right: 132px; font-size: 15px; }
+@media (max-width: 760px) {
+  .agent-fab { width: 92px; height: 92px; right: 12px; bottom: 12px; }
+  .agent-fab img { width: 92px; height: 92px; }
+  .agent-fab-tip { right: 98px; }
+}
