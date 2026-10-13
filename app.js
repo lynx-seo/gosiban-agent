@@ -120,12 +120,15 @@ $("#week-select").addEventListener("change", (e) => {
 });
 
 // ---------- 화면 전환 ----------
-const VIEWS = { dashboard: "출결 현황", seats: "좌석 출결", scan: "출결표 판독", agent: "AI 에이전트", approval: "발송 승인", settings: "명단·설정", logs: "작업 이력" };
+const VIEWS = { dashboard: "출결 현황", seats: "좌석 출결", scan: "출결표 판독", approval: "발송 승인", settings: "명단·설정", logs: "작업 이력" };
 function currentView() {
   const v = location.hash.replace("#", "");
   return VIEWS[v] ? v : "dashboard";
 }
-window.addEventListener("hashchange", () => { if (state && me) render(); });
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#agent") { history.replaceState(null, "", "#dashboard"); if (state && me) { render(); openAgent(); } return; }
+  if (state && me) render();
+});
 
 function render() {
   const v = currentView();
@@ -139,7 +142,7 @@ function render() {
   if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2;
   fillWeekSelect();
   updateCounts();
-  ({ dashboard: renderDashboard, seats: renderSeats, scan: renderScan, agent: renderAgent, approval: renderApproval, settings: renderSettings, logs: renderLogs })[v]();
+  ({ dashboard: renderDashboard, seats: renderSeats, scan: renderScan, approval: renderApproval, settings: renderSettings, logs: renderLogs })[v]();
 }
 
 // ---------- 대시보드 ----------
@@ -246,8 +249,8 @@ function renderDashboard() {
   document.querySelectorAll("[data-floor]").forEach((b) => b.addEventListener("click", () => { dashFloor = Number(b.dataset.floor); renderDashboard(); }));
   $("#issues-only").addEventListener("change", (e) => { dashIssuesOnly = e.target.checked; renderDashboard(); });
   $("#run-settle").addEventListener("click", () => {
-    pendingCommand = `${weekLabel(wk)} 정산해줘. 경고 대상에게 메일 초안을 만들고, 확인할 게 있으면 알려줘.`;
-    location.hash = "#agent";
+    openAgent();
+    sendToAgent(`${weekLabel(wk)} 정산해줘. 경고 대상에게 메일 초안을 만들고, 확인할 게 있으면 알려줘.`);
   });
 }
 
@@ -558,7 +561,6 @@ function saveChat() {
 }
 function resetChat() { chat = { messages: [], history: [], busy: false }; saveChat(); }
 let chat = { messages: [], history: [], busy: false };
-let pendingCommand = "";
 
 const EXAMPLES = [
   "이번 주 정산해줘",
@@ -601,6 +603,7 @@ async function sendToAgent(text) {
   saveChat();
   chat.busy = true;
   renderAgent();
+  updateFab();
   try {
     const out = await runAgent({
       state, userText: text, history: chat.history, callModel: callGemini,
@@ -610,7 +613,7 @@ async function sendToAgent(text) {
           chat.messages.push({ role: "tool", name: e.name, args: chat.lastArgs, result: e.result });
           const changes = { apply_exemption: "면제 처리", set_attendance: "출결 수정", create_mail_draft: "메일 초안 작성", flag_for_review: "확인 필요 등록" };
           const ok = changes[e.name] && !e.result?.error && e.result?.applied !== false && e.result?.created !== false;
-          if (ok) save(`Agent ${changes[e.name]}: ${agentLogDetail(e.name, chat.lastArgs || {}, e.result)}`);
+          if (ok) { save(`Agent ${changes[e.name]}: ${agentLogDetail(e.name, chat.lastArgs || {}, e.result)}`); render(); }
           saveChat(); renderChatLog();
         }
       },
@@ -623,24 +626,51 @@ async function sendToAgent(text) {
   chat.busy = false;
   save();
   saveChat();
-  if (currentView() === "agent") renderAgent();
+  renderAgent();
+  updateFab();
+  render(); // 뒤에 있는 화면도 바뀐 내용으로
 }
 
+// ---------- AI 에이전트 창 (오른쪽에서 열리는 대화창) ----------
+const agentPanel = $("#agent-panel");
+const agentFab = $("#agent-fab");
+function agentOpen() { return !agentPanel.hidden; }
+function openAgent() {
+  if (!me) return;
+  agentPanel.hidden = false;
+  document.body.classList.add("agent-open");
+  agentFab.setAttribute("aria-expanded", "true");
+  renderAgent();
+  $("#chat-text")?.focus();
+}
+function closeAgent() {
+  agentPanel.hidden = true;
+  document.body.classList.remove("agent-open");
+  agentFab.setAttribute("aria-expanded", "false");
+  agentFab.focus();
+}
+function updateFab() { agentFab.classList.toggle("busy", chat.busy); }
+agentFab.addEventListener("click", () => (agentOpen() ? closeAgent() : openAgent()));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && agentOpen()) closeAgent(); });
+
 function renderAgent() {
+  if (!agentOpen() || !state) return;
   const pending = state.drafts.filter((d) => d.status === "승인 대기").length;
-  $("#view").innerHTML = `
-    <h1 class="page-title">AI 에이전트</h1>
-    <div class="panel">
-      <div class="examples">${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-      <div class="chat" id="chat"></div>
-      <div class="chat-input">
-        <textarea id="chat-text" placeholder="예: 이서연 9월 14일 월요일 저녁 공결증 왔어"></textarea>
-        <button class="btn btn-primary" id="chat-send" ${chat.busy ? "disabled" : ""}>보내기</button>
+  const draft = $("#chat-text")?.value || "";
+  agentPanel.innerHTML = `
+    <div class="ap-head">
+      <div><h2>AI 에이전트</h2><p>말로 시키면 정산, 면제, 메일 초안까지</p></div>
+      <div class="ap-tools">
+        <button class="ap-btn" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화</button>
+        <button class="ap-btn ap-close" id="agent-close" aria-label="닫기">닫기</button>
       </div>
-      <div class="chat-foot">
-        ${pending ? `<a href="#approval">승인 대기 메일 ${pending}건 보러 가기</a>` : "<span></span>"}
-        <button class="btn-text" id="chat-reset" ${chat.busy ? "disabled" : ""}>새 대화 시작</button>
-      </div>
+    </div>
+    <div class="chat ${chat.messages.length ? "" : "is-empty"}" id="chat"></div>
+    ${chat.messages.length ? "" : `<div class="examples"><p>이렇게 시켜 보세요</p>${EXAMPLES.map((t) => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>`}
+    ${pending ? `<a class="ap-pending" href="#approval">승인 대기 메일 ${pending}건 확인하기</a>` : ""}
+    <div class="chat-input">
+      <textarea id="chat-text" rows="2" placeholder="예: 이서연 9/14 저녁 공결증 왔어">${esc(draft)}</textarea>
+      <button class="btn btn-primary" id="chat-send" ${chat.busy ? "disabled" : ""}>보내기</button>
     </div>`;
   renderChatLog();
   const ta = $("#chat-text");
@@ -648,8 +678,8 @@ function renderAgent() {
   $("#chat-send").addEventListener("click", send);
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
   $("#chat-reset").addEventListener("click", () => { resetChat(); renderAgent(); });
+  $("#agent-close").addEventListener("click", closeAgent);
   document.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { ta.value = b.dataset.ex; ta.focus(); }));
-  if (pendingCommand) { const c = pendingCommand; pendingCommand = ""; sendToAgent(c); }
 }
 
 // ---------- 승인 대기 ----------
@@ -814,7 +844,7 @@ function renderSettings() {
   document.querySelectorAll("[data-wipe]").forEach((b) => b.addEventListener("click", () => {
     const [q, run, done] = WIPE[b.dataset.wipe];
     if (!confirm(q)) return;
-    run(); save(`데이터 관리: ${done}`); render(); toast(done);
+    run(); save(`데이터 관리: ${done}`); render(); renderAgent(); toast(done);
   }));
 }
 
@@ -865,6 +895,7 @@ function lockedShell(on) {
 }
 
 function showLogin(message = "") {
+  if (agentOpen()) closeAgent();
   me = null; state = null;
   lockedShell(true);
   $("#view").innerHTML = `
@@ -905,6 +936,7 @@ function afterLogin(user, fresh = false) {
     showLogin("로그아웃했어요.");
   });
   lockedShell(false);
+  if (location.hash === "#agent") history.replaceState(null, "", "#dashboard");
   render();
 }
 

@@ -378,3 +378,51 @@ body.locked .shell .page { padding-left: 32px; }
 .chat-foot .btn-text:hover { color: var(--midnight); }
 /* 승인 대기 메일 본문은 내용만큼 늘어나게 */
 .draft textarea.d-body { min-height: 0; overflow: hidden; resize: none; }
+
+/* ---- AI 에이전트 창 ---- */
+.agent-fab {
+  position: fixed; right: 28px; bottom: 28px; z-index: 40; display: inline-flex; align-items: center; gap: 10px;
+  padding: 14px 22px; border: 0; border-radius: 2px; background: var(--midnight); color: #fff; font-weight: 700; font-size: 15px;
+  box-shadow: 0 8px 24px rgba(5, 1, 74, .28); cursor: pointer; border-left: 5px solid var(--yellow);
+}
+.agent-fab:hover { background: var(--blue); }
+.agent-fab:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.agent-fab-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+.agent-fab.busy .agent-fab-dot { background: var(--yellow); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
+
+.agent-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 45; width: 440px; max-width: 100%;
+  display: flex; flex-direction: column; background: #fff; border-left: 1.5px solid var(--midnight);
+  box-shadow: -12px 0 32px rgba(5, 1, 74, .14); animation: slidein .18s ease-out;
+}
+.agent-panel[hidden] { display: none; }
+@keyframes slidein { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .agent-panel { animation: none; } .agent-fab.busy .agent-fab-dot { animation: none; } }
+.ap-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 20px; background: var(--blue); color: #fff; }
+.ap-head h2 { margin: 0; font-size: 19px; color: #fff; }
+.ap-head p { margin: 4px 0 0; font-size: 12.5px; opacity: .85; }
+.ap-tools { display: flex; gap: 6px; flex-shrink: 0; }
+.ap-btn { border: 1.5px solid rgba(255,255,255,.6); background: transparent; color: #fff; padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 2px; }
+.ap-btn:hover { background: rgba(255,255,255,.14); }
+.ap-btn:disabled { opacity: .5; cursor: default; }
+.agent-panel .chat { flex: 1; min-height: 0; max-height: none; padding: 16px; }
+.agent-panel .bubble { max-width: 88%; font-size: 14.5px; }
+.agent-panel .step { max-width: 100%; }
+.agent-panel .examples { flex-direction: column; align-items: stretch; gap: 6px; margin: 0; padding: 12px 16px; border-top: 1px solid var(--gray-1); }
+.agent-panel .examples p { margin: 0 0 2px; font-size: 12.5px; color: var(--gray-4); }
+.agent-panel .chip { text-align: left; }
+.ap-pending { display: block; padding: 10px 16px; background: var(--beige, #fff8d6); border-top: 1px solid var(--gray-1); font-size: 14px; font-weight: 700; color: var(--midnight); }
+.agent-panel .chat-input { margin: 0; padding: 12px 16px 16px; border-top: 1px solid var(--gray-2); }
+.agent-panel .chat-input textarea { min-height: 48px; height: 48px; }
+
+/* 넓은 화면에서는 창이 열려도 뒤 화면이 가려지지 않게 */
+@media (min-width: 1280px) { body.agent-open .shell, body.agent-open .band-inner { margin-right: 440px; } }
+@media (max-width: 760px) {
+  .agent-fab { right: 16px; bottom: 16px; padding: 12px 18px; }
+  .agent-panel { width: 100%; border-left: 0; }
+}
+.agent-panel { word-break: keep-all; }
+.agent-panel .chat.is-empty { display: none; }
+.agent-panel .chat.is-empty + .examples { flex: 1; overflow-y: auto; border-top: 0; padding-top: 18px; }

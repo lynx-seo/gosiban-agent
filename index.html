@@ -27,7 +27,6 @@
       <a href="#dashboard" data-view="dashboard">출결 현황</a>
       <a href="#seats" data-view="seats">좌석 출결</a>
       <a href="#scan" data-view="scan">출결표 판독</a>
-      <a href="#agent" data-view="agent">AI 에이전트</a>
       <a href="#approval" data-view="approval">발송 승인<span class="count" id="count-approval"></span></a>
       <a href="#settings" data-view="settings" class="side-bottom">명단·설정</a>
       <a href="#logs" data-view="logs">작업 이력</a>
@@ -36,6 +35,8 @@
       <section id="view"><p class="small">불러오는 중</p></section>
     </main>
   </div>
+  <button class="agent-fab" id="agent-fab" type="button" aria-controls="agent-panel" aria-expanded="false"><span class="agent-fab-dot" aria-hidden="true"></span>AI에게 시키기</button>
+  <aside class="agent-panel" id="agent-panel" aria-label="AI 에이전트" hidden></aside>
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="app.js"></script>
 </body>
