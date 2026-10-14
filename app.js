@@ -445,6 +445,17 @@ const photoPut = (date, floor, url) => photoTx("readwrite", (st) => st.put({ url
 const photoGet = (date, floor) => photoTx("readonly", (st) => st.get(photoKey(date, floor))).catch(() => null);
 const photoClear = () => photoTx("readwrite", (st) => st.clear()).catch(() => {});
 
+// 어떤 날짜·층 출결표를 이미 저장했는지 기록 (예전에 저장한 건 보관된 사진이 있으면 저장한 걸로 봐요)
+function markSheetSaved(date, floor) {
+  state.savedSheets = state.savedSheets || {};
+  state.savedSheets[photoKey(date, floor)] = new Date().toISOString();
+}
+async function sheetSavedInfo(date, floor) {
+  const at = state.savedSheets?.[photoKey(date, floor)];
+  const photo = await photoGet(date, floor);
+  return at || photo ? { at: at || photo?.savedAt || null, url: photo?.url || null } : null;
+}
+
 // 보관용으로 조금 더 작게 (글자는 읽히는 정도)
 function shrinkDataUrl(url, max = 1800, q = 0.78) {
   return new Promise((resolve) => {
@@ -556,6 +567,43 @@ function renderScan() {
   const roster = studentsOnFloor(state, scan.floor);
   const qCount = d ? roster.reduce((n, s) => n + [0, 1, 2].filter((p) => d.att[s.id][day * 3 + p] === "?").length, 0) : 0;
 
+  // 이미 저장한 날짜·층이면 잠가서 실수로 덮어쓰지 않게
+  const key = photoKey(scan.date, scan.floor);
+  if (scan.checkedKey !== key) {
+    scan.checkedKey = key; scan.saved = undefined; scan.override = false;
+    if (!weekend) sheetSavedInfo(scan.date, scan.floor).then((info) => {
+      if (scan && scan.checkedKey === key) { scan.saved = info; if (currentView() === "scan") renderScan(); }
+    });
+  }
+  const locked = Boolean(scan.saved) && !scan.override && !scan.image && !d;
+  if (locked) {
+    const w = state.weeks[week];
+    const when = scan.saved.at ? new Date(scan.saved.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+    $("#view").innerHTML = `
+    <h1 class="page-title">출결표 판독</h1>
+    <div class="panel">
+      <div class="form-row">
+        <label class="field">출결표 날짜<input type="date" id="scan-date" value="${scan.date}" /></label>
+        <div class="field">층<div class="seg" role="group" aria-label="층 선택">${[3, 4].map((f) => `<button class="${scan.floor === f ? "on" : ""}" data-scfloor="${f}" aria-pressed="${scan.floor === f}">${f}층</button>`).join("")}</div></div>
+      </div>
+      <div class="saved-lock">
+        <b>${scan.floor}층 ${esc(slotDate(week, day * 3))} 출결표는 이미 저장돼 있어요${when ? ` (${esc(when)})` : ""}</b>
+        <span>칸을 고치려면 좌석 출결에서 눌러 고쳐 주세요. 새 사진으로 다시 판독하면 지금 기록을 덮어써요.</span>
+        <div class="btn-row"><a class="btn btn-primary" href="#seats" id="scan-to-seats">좌석 출결에서 보기</a><button class="btn" id="scan-override">새 사진으로 다시 판독</button></div>
+      </div>
+    </div>
+    <div class="panel"><h3>저장된 원본 사진</h3><div class="photo-box">${scan.saved.url ? `<img src="${scan.saved.url}" alt="저장된 출결표 사진" />` : `<span class="small">저장된 사진 없음</span>`}</div></div>
+    ${w ? `<section class="sheet"><div class="sheet-head"><h2>${scan.floor}층, ${slotDate(week, day * 3)} 저장된 기록</h2></div>${roomHtml(roster, w, week, day, {})}</section>` : ""}`;
+    $("#scan-date").addEventListener("change", (e) => { if (!e.target.value) return; scan.date = e.target.value; scan.image = null; scan.issues = []; scan.notes = ""; scan.error = ""; renderScan(); });
+    document.querySelectorAll("[data-scfloor]").forEach((b) => b.addEventListener("click", () => { scan.floor = Number(b.dataset.scfloor); scan.image = null; renderScan(); }));
+    $("#scan-to-seats").addEventListener("click", () => { seatView = { date: scan.date, floor: scan.floor, period: 0 }; });
+    $("#scan-override").addEventListener("click", () => {
+      if (!confirm(`${scan.floor}층 ${slotDate(week, day * 3)} 출결표를 새 사진으로 다시 판독할까요? 저장하면 지금 기록을 덮어써요.`)) return;
+      scan.override = true; renderScan();
+    });
+    return;
+  }
+
   $("#view").innerHTML = `
     <h1 class="page-title">출결표 판독</h1>
     <div class="panel">
@@ -616,6 +664,7 @@ function renderScan() {
   $("#scan-save")?.addEventListener("click", () => {
     state.weeks[week] = d;
     state.settings.currentWeek = week;
+    markSheetSaved(scan.date, scan.floor);
     if (scan.image) shrinkDataUrl(scan.image).then((u) => photoPut(scan.date, scan.floor, u));
     for (const st of state.students) syncStudent(state, st.id, { remove: false });
     save(`출결표 사진 확정: ${scan.readKeys.join(", ") || weekLabel(week)}`);
@@ -880,6 +929,7 @@ async function readSheetsInChat(files, text) {
       let x = 0, q = 0;
       for (const st of roster) for (let p = 0; p < 3; p++) { const v = merged.week.att[st.id][di * 3 + p]; if (v === "X") x++; if (v === "?") q++; }
       row.photo = files[i].url;
+      if (await sheetSavedInfo(date, floor)) { row.already = true; issues.unshift("이미 저장된 날짜·층이에요. 저장하면 지금 기록을 덮어써요"); }
       Object.assign(row, { date, floor, week: wk, label: `${slotDate(wk, di * 3)} ${floor}층`, x, q,
         issues: [...issues, ...merged.issues, ...(parsed.notes ? [`AI 메모: ${parsed.notes}`] : [])] });
     } catch (e) {
@@ -912,7 +962,7 @@ function sheetsCardHtml(m) {
     <div class="sc-head"><b>출결표 ${m.sheets.length}장 판독 결과</b><span class="small">결석 ${totalX}칸 · 확인 필요 ${totalQ}칸</span></div>
     <table class="sc-table"><tbody>${m.sheets.map((r) => r.error
       ? `<tr class="sc-err"><td colspan="3">${esc(r.file)}: ${esc(r.error)}</td></tr>`
-      : `<tr><td>${esc(r.label)}</td><td>결석 <b>${r.x}</b></td><td>${r.q ? `<span class="tag tag-yellow">확인 ${r.q}</span>` : "확인 0"}</td></tr>${r.issues.length ? `<tr class="sc-note"><td colspan="3">${r.issues.map(esc).join("<br>")}</td></tr>` : ""}`).join("")}
+      : `<tr><td>${esc(r.label)}${r.already ? ` <span class="tag tag-red">저장됨</span>` : ""}</td><td>결석 <b>${r.x}</b></td><td>${r.q ? `<span class="tag tag-yellow">확인 ${r.q}</span>` : "확인 0"}</td></tr>${r.issues.length ? `<tr class="sc-note"><td colspan="3">${r.issues.map(esc).join("<br>")}</td></tr>` : ""}`).join("")}
     </tbody></table>
     ${m.saved ? `<p class="sc-done">저장했어요. 좌석 출결 화면 아래에 원본 사진을 붙였으니, 노란 칸을 사진과 비교해서 눌러 고쳐 주세요.</p>` : ok.length ? `
       ${newWeeks.map((wk) => `<label class="check"><input type="checkbox" data-sheets-clean="${m.id}" data-week="${wk}" ${m.cleaning[wk] ? "checked" : ""} />${esc(weekLabel(wk))} 청소 있었음</label>`).join("")}
@@ -927,6 +977,9 @@ function saveSheets(id) {
   const m = chat.messages.find((x) => x.id === id);
   if (!m || m.saved) return;
   const ok = m.sheets.filter((r) => !r.error);
+  const dup = ok.filter((r) => r.already);
+  if (dup.length && !confirm(`${dup.map((r) => r.label).join(", ")}은(는) 이미 저장된 출결표예요. 덮어쓸까요?`)) return;
+  for (const r of ok) markSheetSaved(r.date, r.floor);
   for (const [wk, w] of Object.entries(m.weeks)) {
     if (m.cleaning && wk in m.cleaning && !state.weeks[wk]) {
       w.cleaning = Boolean(m.cleaning[wk]);
@@ -1103,7 +1156,7 @@ function renderSettings() {
     a.click();
   });
   const WIPE = {
-    att: ["출결 기록(면제·확인 필요 포함)을 모두 삭제할까요?", () => { state.weeks = {}; state.exemptions = []; state.reviews = []; scan = null; photoClear(); }, "출결 기록 삭제"],
+    att: ["출결 기록(면제·확인 필요 포함)을 모두 삭제할까요?", () => { state.weeks = {}; state.exemptions = []; state.reviews = []; state.savedSheets = {}; scan = null; photoClear(); }, "출결 기록 삭제"],
     mail: ["메일 초안과 승인 기록을 모두 삭제할까요?", () => { state.drafts = []; }, "메일 기록 삭제"],
     chat: ["Agent 대화를 모두 삭제할까요?", () => resetChat(), "대화 삭제"],
     all: ["명단과 설정만 남기고 출결·메일·대화 기록을 모두 삭제할까요?", () => {
