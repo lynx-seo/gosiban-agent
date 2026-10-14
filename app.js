@@ -103,8 +103,8 @@ async function callGemini(body) {
     const daily = /per\s*day|PerDay|daily/i.test(msg);
     if (!busy || daily || attempt >= WAITS.length) {
       if (res.status === 429) throw new Error(daily
-        ? "오늘 쓸 수 있는 Gemini 무료 사용량을 다 썼어요. 내일 다시 하거나, Google AI Studio에서 결제 수단을 등록하면 바로 풀려요."
-        : "Gemini 무료 사용량 한도에 걸렸어요. 1~2분 뒤 다시 해 주세요.");
+        ? "오늘 쓸 수 있는 AI 사용량을 다 썼어요. 내일 다시 하거나 관리자에게 알려 주세요."
+        : "AI 사용량 한도에 잠깐 걸렸어요. 1~2분 뒤 다시 해 주세요.");
       throw new Error(msg);
     }
     const hinted = Number(msg.match(/retry in\s*([\d.]+)\s*s/i)?.[1]);
@@ -117,7 +117,7 @@ async function callGemini(body) {
     geminiWait = null;
   }
 }
-const waitNote = () => geminiWait ? ` · Gemini가 붐벼서 ${Math.max(0, Math.ceil((geminiWait.until - Date.now()) / 1000))}초 기다렸다가 다시 할게요` : "";
+const waitNote = () => geminiWait ? ` · AI가 붐벼서 ${Math.max(0, Math.ceil((geminiWait.until - Date.now()) / 1000))}초 기다렸다가 다시 할게요` : "";
 
 function updateCounts() {
   const n = state.drafts.filter((d) => d.status === "승인 대기").length + state.reviews.filter((r) => r.status === "확인 필요").length;

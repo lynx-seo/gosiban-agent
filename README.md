@@ -37,7 +37,8 @@
 
 1. GitHub 저장소를 Vercel에서 Import 한다.
 2. **Settings → Environment Variables**에 넣는다.
-   - `GEMINI_API_KEY`: Google AI Studio에서 받은 키
+   - `ANTHROPIC_API_KEY`: 선택, Claude Console에서 받은 키. 넣으면 Gemini 대신 Claude를 씀 (`CLAUDE_MODEL`로 모델 변경, 기본값 `claude-sonnet-5-5`)
+   - `GEMINI_API_KEY`: Google AI Studio에서 받은 키 (Claude 키가 없을 때 사용)
    - `ADMIN_ID`: 관리자 아이디 (예: `admin`)
    - `ADMIN_PASSWORD`: 관리자 비밀번호
    - `ADMIN_ACCOUNTS`: 선택, 관리자를 여러 명 둘 때 `아이디:비밀번호,아이디2:비밀번호2` (쉼표로 구분, 비밀번호에 쉼표 금지)
