@@ -512,3 +512,14 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
 .seat-photo .photo-box { min-height: 160px; background: var(--gray-1); }
 .seat-photo .photo-box img { max-height: 520px; cursor: zoom-in; }
 .seat-photo .photo-box.zoom img { max-height: none; width: 100%; cursor: zoom-out; }
+
+/* 대화창 내용이 옆으로 튀어나가지 않게 */
+.agent-panel .chat { overflow-x: hidden; }
+.agent-panel .chat > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.agent-panel .bubble, .agent-panel .step, .sheets-card { overflow-wrap: anywhere; word-break: break-word; }
+.agent-panel .bubble.user { max-width: 85%; }
+.sc-table { table-layout: fixed; }
+.sc-table td:first-child { white-space: normal; width: 42%; }
+.sc-table td:nth-child(2) { width: 26%; }
+.sc-table td:nth-child(3) { text-align: right; }
+.sc-note td, .sc-err td { white-space: normal; overflow-wrap: anywhere; }
