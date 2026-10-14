@@ -665,7 +665,7 @@ function renderScan() {
     state.weeks[week] = d;
     state.settings.currentWeek = week;
     markSheetSaved(scan.date, scan.floor);
-    if (scan.image) shrinkDataUrl(scan.image).then((u) => photoPut(scan.date, scan.floor, u));
+    if (scan.image) { const { date: pd, floor: pf, image: pi } = scan; shrinkDataUrl(pi).then((u) => photoPut(pd, pf, u)); }
     for (const st of state.students) syncStudent(state, st.id, { remove: false });
     save(`출결표 사진 확정: ${scan.readKeys.join(", ") || weekLabel(week)}`);
     toast(`${scan.readKeys.join(", ") || weekLabel(week)} 출결 저장`);
