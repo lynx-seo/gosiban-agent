@@ -523,3 +523,12 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
 .sc-table td:nth-child(2) { width: 26%; }
 .sc-table td:nth-child(3) { text-align: right; }
 .sc-note td, .sc-err td { white-space: normal; overflow-wrap: anywhere; }
+/* 펜 든 황소 버튼 조금 더 크게 */
+.agent-fab { width: 150px; height: 150px; right: 24px; bottom: 18px; }
+.agent-fab img { width: 150px; height: 150px; }
+.agent-fab-tip { right: 156px; }
+@media (max-width: 760px) {
+  .agent-fab { width: 104px; height: 104px; right: 10px; bottom: 10px; }
+  .agent-fab img { width: 104px; height: 104px; }
+  .agent-fab-tip { right: 110px; }
+}
