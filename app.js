@@ -414,7 +414,16 @@ function renderSeats() {
     else { const arr = state.weeks[week].att[sid]; arr[day * 3 + period] = MARK_CYCLE[arr[day * 3 + period]] || "O"; }
     const st_ = studentOf(sid);
     const sync = syncStudent(state, sid, { remove: false });
-    if (sync.stale.length) toast(`${st_?.name} 승인 대기 메일 금액이 바뀌었어요. 다시 작성이 필요해요.`);
+    const nowFine = studentWeek(state, sid, week).total;
+    const isTarget = nowFine > 0 && nowFine >= state.settings.warnMin;
+    const hasPending = state.drafts.some((d) => d.sid === sid && d.week === week && d.kind === "경고" && d.status === "승인 대기");
+    const hasSent = state.drafts.some((d) => d.sid === sid && d.week === week && d.kind === "경고" && d.status === "승인됨");
+    const josa = (w, a, b) => { const c = (w || "").charCodeAt((w || "").length - 1) - 0xac00; return w + (c >= 0 && c <= 11171 && c % 28 ? a : b); };
+    const notes = [];
+    if (sync.resolved) notes.push(`${st_?.name} '확인 필요' ${sync.resolved}건을 해결 처리했어요.`);
+    if (sync.stale.length) notes.push(isTarget ? `${st_?.name} 승인 대기 메일 금액이 바뀌었어요. 다시 작성이 필요해요.` : `${josa(st_?.name, "은", "는")} 이제 경고 대상이 아니에요. 승인 대기 메일을 반려해 주세요.`);
+    else if (isTarget && !hasPending && !hasSent) notes.push(`${josa(st_?.name, "이", "가")} 경고 대상이 됐어요. 황소한테 "정산해줘"라고 하면 메일 초안이 만들어져요.`);
+    if (notes.length) toast(notes.join(" "));
     save(`좌석 출결 수정: ${st_?.name}(${st_?.floor}층 ${st_?.seat}번) ${slotDate(week, day * 3)} ${periodNames[period]}`); renderSeats();
     document.querySelector(`.seat[data-sid="${sid}"]`)?.focus();
   }));
@@ -1017,7 +1026,7 @@ function renderApproval() {
     return `<div class="draft ${d.stale ? "is-stale" : ""}" data-id="${d.id}">
       ${d.stale ? (now <= 0 || now < state.settings.warnMin
         ? `<div class="stale-note"><b>출결이 바뀌어 더 이상 경고 대상이 아님</b> 지금 이번 주 벌금은 ${won(now)}이에요. 반려해 주세요.</div>`
-        : `<div class="stale-note"><b>출결이 바뀌어 다시 작성이 필요한 메일</b> 지금 이번 주 벌금은 ${won(now)}이에요. AI에게 "${esc(s?.name || "")} 경고 메일 다시 써줘"라고 해 주세요.</div>`) : ""}
+        : `<div class="stale-note"><b>출결이 바뀌어 다시 작성이 필요한 메일</b> 지금 이번 주 벌금은 ${won(now)}이에요. 황소한테 "${esc(s?.name || "")} 경고 메일 다시 써줘"라고 해 주세요.</div>`) : ""}
       <div class="draft-head">
         <div class="draft-meta">
           <b>${esc(displayName(s))}</b>

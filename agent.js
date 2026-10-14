@@ -107,6 +107,7 @@ export const TOOL_DECLARATIONS = [
       properties: {
         student_id: { type: "string", description: "선택. 관련 학생 id" },
         note: { type: "string", description: "무엇을 확인해야 하는지" },
+        about: { type: "string", enum: ["출결표 칸", "기타"], description: "출결표의 판독 불가·애매한 칸 때문이면 '출결표 칸', 동명이인·사유 확인 등 그 밖의 일이면 '기타'" },
       },
       required: ["note"],
     },
@@ -126,7 +127,7 @@ export function systemPrompt(state) {
     "1. 금액은 절대 직접 계산하거나 지어내지 말고 도구 결과의 숫자만 쓴다.",
     "2. 학생은 항상 find_student로 먼저 찾는다. 동명이인이면 추측하지 말고 작업을 멈춘 뒤, 사용자에게 시험 유형을 묻고 그래도 겹치면 학번을 묻는다. 후보의 학번은 사용자에게 먼저 알려주지 않는다. 사용자가 답을 모르면 flag_for_review로 넘긴다.",
     "3. 메일 본문에는 인사말과 맺음말을 쓰지 않는다(코드가 붙인다). 메일은 초안까지만 만든다. 발송은 사람이 승인한다. 이메일 주소는 쓰지 않는다.",
-    "4. '정산해줘' 요청이면: get_week_summary → 경고 대상마다 create_mail_draft(kind=경고) → 판독 불가 칸이 있으면 flag_for_review → 결과 보고.",
+    "4. '정산해줘' 요청이면: get_week_summary → 경고 대상마다 create_mail_draft(kind=경고) → 판독 불가 칸이 있으면 flag_for_review(about=출결표 칸) → 결과 보고.",
     "5. 공결증/사전고지 반영 요청이면: find_student → apply_exemption → needs_correction_mail이 true면 create_mail_draft(kind=정정). pending_mail_outdated가 있으면 그 주의 경고 메일을 create_mail_draft(kind=경고)로 새 금액에 맞게 다시 만든다. pending_mail_removed가 있으면 메일이 빠졌다고 보고한다. 출결 수정(set_attendance) 뒤에도 똑같이 한다.",
     "6. 주를 말할 때는 도구 결과의 week_label(예: '10월 1주차 (9/28~10/2)')을 그대로 쓴다. '2026-09-28 주차'처럼 날짜를 그대로 쓰지 않는다. 메일 제목 예: '[고시반] 10월 1주차 (9/28~10/2) 출결 벌금 안내'.",
     "7. 마지막 답변은 한국어로 짧게, 무엇을 했고 사람이 확인할 것이 무엇인지 정리한다.",
@@ -294,8 +295,12 @@ export const TOOL_IMPL = {
     return { created: true, draft_id: draft.id, to: `${s.name} <${s.email}>`, amount_check: draft.amountCheck };
   },
 
-  flag_for_review(state, { student_id, note }) {
-    const item = { id: newId("r"), sid: student_id || null, note, status: "확인 필요", createdAt: new Date().toISOString() };
+  flag_for_review(state, { student_id, note, about }) {
+    // 출결표 칸 때문에 올린 건이면, 사람이 그 칸을 다 고쳤을 때 자동으로 해결 처리돼요
+    const sid = student_id || null;
+    const hasUnknown = sid && sortedWeeks(state).some((wk) => { const r = studentWeek(state, sid, wk); return r.unknown.length > 0 || r.cleaningUnknown; });
+    const kind = about === "출결표 칸" || about === "기타" ? about : hasUnknown ? "출결표 칸" : "기타";
+    const item = { id: newId("r"), sid, note, about: kind, status: "확인 필요", createdAt: new Date().toISOString() };
     state.reviews.push(item);
     return { flagged: true, id: item.id };
   },

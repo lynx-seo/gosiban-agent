@@ -183,6 +183,8 @@ export function weekHasApprovedMail(state, sid, week) {
 // - 아직 대상이지만 금액이 바뀌었으면 '다시 작성 필요'로 표시해요(승인 못 하게).
 // - 판독 불가 칸이 다 풀렸으면 그 학생의 판독 관련 '확인 필요'를 해결 처리해요.
 // remove=false(좌석 화면에서 손으로 고칠 때)면 지우지 않고 '다시 작성 필요'로만 표시해요.
+const CELL_NOTE = /판독|확인 불가|알아볼|흐리|흐려|흐릿|애매|빈칸|물음표|\?|원본|읽기 어려|읽을 수 없|못 읽/;
+
 export function syncStudent(state, sid, { remove = true } = {}) {
   const out = { removed: [], stale: [], resolved: 0 };
   const warnMin = state.settings.warnMin;
@@ -202,7 +204,10 @@ export function syncStudent(state, sid, { remove = true } = {}) {
   });
   if (!stillUnknown) {
     for (const r of state.reviews) {
-      if (r.sid === sid && r.status === "확인 필요" && /판독|확인 불가|알아볼 수 없/.test(r.note)) { r.status = "해결"; out.resolved++; }
+      if (r.sid !== sid || r.status !== "확인 필요") continue;
+      // 출결표 칸 때문에 올라온 건만 해결 (예전 기록은 문구로 판단)
+      const aboutCells = r.about ? r.about === "출결표 칸" : CELL_NOTE.test(r.note || "");
+      if (aboutCells) { r.status = "해결"; r.resolvedAt = new Date().toISOString(); out.resolved++; }
     }
   }
   return out;
