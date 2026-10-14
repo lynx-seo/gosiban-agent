@@ -537,3 +537,17 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
 .saved-lock { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; background: #eef8f2; border-left: 4px solid var(--green, #22D979); font-size: 14.5px; }
 .saved-lock b { font-size: 16px; color: #157a45; }
 .saved-lock .btn-row { margin-top: 6px; }
+/* 황소 크기는 124px로 되돌리고, 본문은 황소가 있는 오른쪽 띠를 비워서 겹치지 않게 */
+.agent-fab { width: 124px; height: 124px; right: 24px; bottom: 20px; }
+.agent-fab img { width: 124px; height: 124px; }
+.agent-fab-tip { right: 132px; }
+@media (min-width: 901px) {
+  body:not(.locked) .shell .page { padding-right: 172px; }
+  body.agent-open .shell .page { padding-right: 40px; } /* 대화창이 열리면 황소 버튼은 숨으니까 */
+}
+@media (max-width: 900px) {
+  .agent-fab { width: 92px; height: 92px; right: 10px; bottom: 10px; }
+  .agent-fab img { width: 92px; height: 92px; }
+  .agent-fab-tip { right: 98px; }
+  body:not(.locked) .shell .page { padding-bottom: 120px; }
+}
