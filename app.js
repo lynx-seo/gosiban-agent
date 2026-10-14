@@ -1014,6 +1014,7 @@ function saveSheets(id) {
 }
 
 // ---------- 승인 대기 ----------
+let approvalDoneOpen = false;
 function renderApproval() {
   const drafts = state.drafts.filter((d) => d.status === "승인 대기");
   const done = state.drafts.filter((d) => d.status !== "승인 대기").slice().reverse();
@@ -1055,9 +1056,10 @@ function renderApproval() {
     ${reviews.length ? `<div class="panel"><h3>사람 확인 필요 (${reviews.length})</h3>
       <div class="table-wrap"><table><tbody>${reviews.map((r) => `<tr><td style="width:160px">${esc(r.sid ? displayName(studentOf(r.sid)) : "-")}</td><td>${esc(r.note)}</td><td style="width:90px"><button class="btn" data-review="${r.id}">해결</button></td></tr>`).join("")}</tbody></table></div></div>` : ""}
     <div class="panel"><div class="panel-head"><h3>메일 초안 (${drafts.length})</h3>${drafts.length ? `<button class="btn btn-danger" id="del-pending">대기 메일 모두 삭제</button>` : ""}</div>${draftHtml}</div>
-    ${done.length ? `<div class="panel"><div class="panel-head"><details style="flex:1"><summary><b>처리 완료 ${done.length}건</b></summary>
-      <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>학생</th><th>종류</th><th>주</th><th>제목</th><th>상태</th></tr></thead><tbody>
-      ${done.map((d) => `<tr><td>${esc(displayName(studentOf(d.sid)))}</td><td>${d.kind}</td><td>${weekLabel(d.week)}</td><td>${esc(d.subject)}</td><td><span class="badge ${d.status === "승인됨" ? "b-ok" : "b-muted"}">${d.status}</span></td></tr>`).join("")}
+    ${done.length ? `<div class="panel"><div class="panel-head"><details style="flex:1" ${approvalDoneOpen ? "open" : ""} id="done-box"><summary><b>처리 완료 ${done.length}건</b> <span class="small">(승인 ${done.filter((d) => d.status === "승인됨").length} · 반려 ${done.filter((d) => d.status === "반려").length})</span></summary>
+      <p class="small" style="margin:8px 0 0">승인은 발송한 메일, 반려는 보내지 않기로 한 메일이에요. 반려를 잘못 눌렀으면 '다시 대기로'를 누르면 돼요.</p>
+      <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>학생</th><th style="white-space:nowrap">종류</th><th>주</th><th>제목</th><th>상태</th><th></th></tr></thead><tbody>
+      ${done.map((d) => `<tr><td>${esc(displayName(studentOf(d.sid)))}</td><td style="white-space:nowrap">${d.kind}</td><td>${weekLabel(d.week)}</td><td>${esc(d.subject)}</td><td style="white-space:nowrap"><span class="badge ${d.status === "승인됨" ? "b-ok" : "b-muted"}">${d.status === "승인됨" ? "승인(발송)" : "반려(안 보냄)"}</span></td><td style="width:120px">${d.status === "반려" ? `<button class="btn" data-undo="${d.id}">다시 대기로</button>` : ""}</td></tr>`).join("")}
       </tbody></table></div></details><button class="btn btn-danger" id="del-done">처리 완료 기록 삭제</button></div></div>` : ""}`;
 
   $("#del-pending")?.addEventListener("click", () => {
@@ -1065,6 +1067,19 @@ function renderApproval() {
     state.drafts = state.drafts.filter((d) => d.status !== "승인 대기");
     save(`승인 대기 메일 ${drafts.length}건 삭제`); renderApproval(); toast("대기 메일 삭제");
   });
+  $("#done-box")?.addEventListener("toggle", (e) => { approvalDoneOpen = e.currentTarget.open; });
+  document.querySelectorAll("[data-undo]").forEach((b) => b.addEventListener("click", () => {
+    const d = state.drafts.find((x) => x.id === b.dataset.undo);
+    if (!d) return;
+    const s = studentOf(d.sid);
+    if (state.drafts.some((x) => x !== d && x.sid === d.sid && x.week === d.week && x.kind === d.kind && x.status === "승인 대기")) {
+      toast(`${s?.name || ""} 같은 주 ${d.kind} 메일이 이미 승인 대기에 있어요.`); return;
+    }
+    d.status = "승인 대기"; delete d.decidedAt;
+    const r = syncStudent(state, d.sid, { remove: false });
+    save(`반려 취소: ${s?.name || "-"} (${d.kind}) 승인 대기로 되돌림`); renderApproval();
+    toast(r.stale.length ? "승인 대기로 되돌렸어요. 그사이 금액이 바뀌어서 다시 작성이 필요해요." : "승인 대기로 되돌렸어요.");
+  }));
   $("#del-done")?.addEventListener("click", () => {
     if (!confirm(`처리 완료 기록 ${done.length}건을 삭제할까요?`)) return;
     state.drafts = state.drafts.filter((d) => d.status === "승인 대기");
