@@ -1060,7 +1060,7 @@ function renderApproval() {
       <p class="small" style="margin:8px 0 0">승인은 발송한 메일, 반려는 보내지 않기로 한 메일이에요. 반려를 잘못 눌렀으면 '다시 대기로'를 누르면 돼요.</p>
       <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>학생</th><th style="white-space:nowrap">종류</th><th>주</th><th>제목</th><th>상태</th><th></th></tr></thead><tbody>
       ${done.map((d) => `<tr><td>${esc(displayName(studentOf(d.sid)))}</td><td style="white-space:nowrap">${d.kind}</td><td>${weekLabel(d.week)}</td><td>${esc(d.subject)}</td><td style="white-space:nowrap"><span class="badge ${d.status === "승인됨" ? "b-ok" : "b-muted"}">${d.status === "승인됨" ? "승인(발송)" : "반려(안 보냄)"}</span></td><td style="width:120px">${d.status === "반려" ? `<button class="btn" data-undo="${d.id}">다시 대기로</button>` : ""}</td></tr>`).join("")}
-      </tbody></table></div></details><button class="btn btn-danger" id="del-done">처리 완료 기록 삭제</button></div></div>` : ""}`;
+      </tbody></table></div></details><button class="btn btn-danger" id="del-done" style="align-self:flex-start">처리 완료 기록 삭제</button></div></div>` : ""}`;
 
   $("#del-pending")?.addEventListener("click", () => {
     if (!confirm(`승인 대기 메일 ${drafts.length}건을 모두 삭제할까요?`)) return;
