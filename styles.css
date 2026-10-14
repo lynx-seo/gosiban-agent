@@ -551,3 +551,8 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
   .agent-fab-tip { right: 98px; }
   body:not(.locked) .shell .page { padding-bottom: 120px; }
 }
+/* 대화창이 열렸을 때 왼쪽 파란 머리띠 높이를 황소 대화창 머리와 맞춤 */
+@media (min-width: 761px) {
+  .ap-head { box-sizing: border-box; min-height: 90px; }
+  body.agent-open .band-inner { box-sizing: border-box; min-height: 90px; }
+}
