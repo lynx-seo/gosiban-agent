@@ -81,22 +81,43 @@ function toast(msg) {
   toast.timer = setTimeout(() => (t.hidden = true), 2600);
 }
 
+// Gemini 무료 사용량 한도(분당 요청 수 등)에 걸리면 알려준 시간만큼 기다렸다가 다시 시도해요.
+let geminiWait = null; // 기다리는 중이면 { until } (대화창에 남은 시간 표시)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function callGemini(body) {
-  const res = await fetch("/api/gemini", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-Requested-With": "gosiban" },
-    body: JSON.stringify(body),
-  });
-  let data = {};
-  try { data = await res.json(); } catch {}
-  if (!res.ok) {
+  const WAITS = [20, 40, 60]; // 초
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch("/api/gemini", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "gosiban" },
+      body: JSON.stringify(body),
+    });
+    let data = {};
+    try { data = await res.json(); } catch {}
+    if (res.ok) return data;
     if (res.status === 404) throw new Error("서버 함수(/api/gemini)를 찾지 못했어요. Vercel에 배포한 주소에서 열어 주세요.");
     if (res.status === 401) { showLogin("로그인 시간이 끝났어요. 다시 로그인해 주세요."); throw new Error("로그인이 필요해요."); }
-    throw new Error(data.error || `요청 실패 (${res.status})`);
+    const msg = String(data.error || `요청 실패 (${res.status})`);
+    const busy = res.status === 429 || res.status === 503 || res.status === 504 || res.status === 500;
+    const daily = /per\s*day|PerDay|daily/i.test(msg);
+    if (!busy || daily || attempt >= WAITS.length) {
+      if (res.status === 429) throw new Error(daily
+        ? "오늘 쓸 수 있는 Gemini 무료 사용량을 다 썼어요. 내일 다시 하거나, Google AI Studio에서 결제 수단을 등록하면 바로 풀려요."
+        : "Gemini 무료 사용량 한도에 걸렸어요. 1~2분 뒤 다시 해 주세요.");
+      throw new Error(msg);
+    }
+    const hinted = Number(msg.match(/retry in\s*([\d.]+)\s*s/i)?.[1]);
+    const sec = Math.min(65, Math.max(5, Math.ceil(hinted > 0 ? hinted + 1 : WAITS[attempt])));
+    geminiWait = { until: Date.now() + sec * 1000 };
+    const tick = setInterval(() => { renderChatLog(); }, 1000);
+    renderChatLog();
+    await sleep(sec * 1000);
+    clearInterval(tick);
+    geminiWait = null;
   }
-  return data;
 }
+const waitNote = () => geminiWait ? ` · Gemini가 붐벼서 ${Math.max(0, Math.ceil((geminiWait.until - Date.now()) / 1000))}초 기다렸다가 다시 할게요` : "";
 
 function updateCounts() {
   const n = state.drafts.filter((d) => d.status === "승인 대기").length + state.reviews.filter((r) => r.status === "확인 필요").length;
@@ -647,15 +668,20 @@ function renderChatLog() {
   box.innerHTML = groups.length ? groups.map((m) => {
     if (m.role === "user") return `<div class="bubble user">${m.images ? `<span class="att-tag">출결표 사진 ${m.images}장</span>` : ""}${esc(m.text)}</div>`;
     if (m.role === "ai") return `<div class="bubble ai">${esc(m.text)}</div>`;
-    if (m.role === "progress") return `<div class="step">${m.done ? "" : `<span class="spinner"></span>`}${esc(m.text)}</div>`;
+    if (m.role === "progress") return `<div class="step">${m.done ? "" : `<span class="spinner"></span>`}${esc(m.text)}${m.done ? "" : esc(waitNote())}</div>`;
     if (m.role === "sheets") return sheetsCardHtml(m);
     if (m.role === "error") return `<div class="step err">${esc(m.text)}</div>`;
     const errs = m.items.filter((t) => t.result?.error).length;
     return `<details class="step"><summary>도구 사용: <b>${esc(TOOL_NAMES[m.name] || m.name)}</b>${m.items.length > 1 ? ` <span class="step-n">${m.items.length}번</span>` : ""}${errs ? ` <span class="step-err">오류 ${errs}</span>` : ""}</summary>${m.items.map((t) => `<pre>입력 ${esc(JSON.stringify(t.args, null, 1))}\n결과 ${esc(JSON.stringify(t.result, null, 1))}</pre>`).join("")}</details>`;
-  }).join("") + (chat.busy && chat.messages.at(-1)?.role !== "progress" ? `<div class="step"><span class="spinner"></span>황소가 일하는 중…</div>` : "")
+  }).join("") + (chat.busy && chat.messages.at(-1)?.role !== "progress" ? `<div class="step"><span class="spinner"></span>황소가 일하는 중…${esc(waitNote())}</div>` : "")
     : "";
   box.scrollTop = box.scrollHeight;
   box.querySelectorAll("[data-sheets-save]").forEach((b) => b.addEventListener("click", () => saveSheets(b.dataset.sheetsSave)));
+  box.querySelectorAll("[data-sheets-retry]").forEach((b) => b.addEventListener("click", () => {
+    const files = sheetFailed.get(b.dataset.sheetsRetry) || [];
+    sheetFailed.delete(b.dataset.sheetsRetry);
+    readSheetsInChat(files, "");
+  }));
   box.querySelectorAll("[data-sheets-clean]").forEach((c) => c.addEventListener("change", () => {
     const m = chat.messages.find((x) => x.id === c.dataset.sheetsClean);
     if (m) { m.cleaning[c.dataset.week] = c.checked; saveChat(); }
@@ -767,6 +793,7 @@ function renderAgent() {
 // 저장은 사람이 결과를 보고 '저장' 버튼을 눌러야 돼요.
 let attached = []; // 보내기 전 첨부한 사진 [{name, url}]
 const sheetPhotos = new Map(); // 판독 결과 id → [{date, floor, url}] (저장 누를 때 보관소로)
+const sheetFailed = new Map(); // 판독 결과 id → 못 읽은 사진들 (다시 읽기용)
 
 function autoVisionPrompt() {
   const list = (f) => studentsOnFloor(state, f).map((s) => `${s.seat}|${s.name}`).join("\n");
@@ -857,6 +884,7 @@ async function readSheetsInChat(files, text) {
         issues: [...issues, ...merged.issues, ...(parsed.notes ? [`AI 메모: ${parsed.notes}`] : [])] });
     } catch (e) {
       row.error = e.message;
+      row.retry = files[i];
     }
     sheets.push(row);
   }
@@ -869,7 +897,9 @@ async function readSheetsInChat(files, text) {
   prog.text = `출결표 ${files.length}장 읽기 완료`;
   const id = newId("sh");
   sheetPhotos.set(id, sheets.filter((r) => r.photo).map((r) => ({ date: r.date, floor: r.floor, url: r.photo })));
-  for (const r of sheets) delete r.photo; // 대화 기록(localStorage)에는 사진을 넣지 않아요
+  const failed = sheets.filter((r) => r.retry).map((r) => r.retry);
+  if (failed.length) sheetFailed.set(id, failed);
+  for (const r of sheets) { delete r.photo; delete r.retry; } // 대화 기록(localStorage)에는 사진을 넣지 않아요
   chat.messages.push({ role: "sheets", id, sheets, weeks, cleaning, followUp: text.trim(), saved: false });
   chat.busy = false; updateFab(); saveChat(); renderAgent();
 }
@@ -889,6 +919,7 @@ function sheetsCardHtml(m) {
       <p class="small">확인 필요 칸은 저장 후 좌석 출결 화면에서 원본과 비교해 고쳐 주세요.</p>
       <div class="btn-row"><button class="btn btn-primary" data-sheets-save="${m.id}">확인했어요, 저장</button></div>
       ${m.followUp ? `<p class="small">저장하면 "${esc(m.followUp)}"도 이어서 할게요.</p>` : ""}` : ""}
+    ${sheetFailed.has(m.id) ? `<div class="btn-row"><button class="btn" data-sheets-retry="${m.id}">못 읽은 ${sheetFailed.get(m.id).length}장 다시 읽기</button></div>` : ""}
   </div>`;
 }
 
