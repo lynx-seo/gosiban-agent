@@ -12,7 +12,7 @@ test("관리자 아이디·비밀번호가 모두 맞아야 통과, 맞으면 �
 
 test("ADMIN_ACCOUNTS로 여러 관리자 등록", () => {
   const list = adminAccounts({ ADMIN_ACCOUNTS: "matthew:pw:1, kim:abcd ,bad", ADMIN_ID: "old", ADMIN_PASSWORD: "x" });
-  assert.deepEqual(list.map((a) => [a.id, a.password]), [["matthew", "pw:1"], ["kim", "abcd"], ["old", "x"]]);
+  assert.deepEqual(list.map((a) => [a.id, a.password]), [["matthew", "pw:1"], ["kim", "abcd"], ["old", "x"], ["demo", "demo1234"]]);
 });
 
 test("로그인 쿠키: 계정별 발급, 위조·만료 거절", () => {
@@ -24,4 +24,9 @@ test("로그인 쿠키: 계정별 발급, 위조·만료 거절", () => {
   const fake = Buffer.from(JSON.stringify({ u: "admin2", p: "x", exp: now + 1e9 })).toString("base64url");
   assert.equal(readSessionToken(`${fake}.${sig}`, now), null);
   assert.equal(readSessionToken(t, now + 9 * 3600e3), null); // 8시간 뒤 만료
+});
+
+test("체험 계정은 DEMO_ACCOUNT=off 로 끌 수 있음", () => {
+  const ids = adminAccounts({ ADMIN_ACCOUNTS: "matthew:pw", DEMO_ACCOUNT: "off" }).map((a) => a.id);
+  assert.deepEqual(ids, ["matthew"]);
 });

@@ -1257,8 +1257,18 @@ function showLogin(message = "") {
         <p class="login-msg" id="l-msg" role="alert">${esc(message)}</p>
         <button class="btn btn-primary" type="submit" id="l-btn">로그인</button>
       </form>
+      <div class="demo-box">
+        <p class="demo-title">처음 오셨나요? 체험 계정으로 둘러보세요</p>
+        <p class="demo-cred">아이디 <b>demo</b> · 비밀번호 <b>demo1234</b></p>
+        <button class="btn" type="button" id="demo-btn">체험 계정으로 로그인</button>
+        <p class="small">학생과 출결 데이터는 모두 가상입니다. 바꾼 내용은 지금 쓰는 브라우저에만 저장돼요.</p>
+      </div>
       <p class="small">5회 실패 시 10분 잠금</p>
     </section>`;
+  $("#demo-btn").addEventListener("click", () => {
+    $("#l-id").value = "demo"; $("#l-pw").value = "demo1234";
+    $("#login-form").requestSubmit();
+  });
   $("#login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("#l-btn").disabled = true;

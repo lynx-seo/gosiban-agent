@@ -37,6 +37,8 @@ export function requireSameSite(req) {
 // ---------- 관리자 계정 (Vercel 환경 변수) ----------
 // ADMIN_ACCOUNTS = "아이디:비밀번호,아이디2:비밀번호2" 처럼 여러 명을 넣을 수 있어요.
 // 예전처럼 ADMIN_ID와 ADMIN_PASSWORD 한 쌍만 넣어도 돼요.
+export const DEMO = { id: "demo", password: "demo1234" };
+
 export function adminAccounts(env = process.env) {
   const list = [];
   for (const pair of String(env.ADMIN_ACCOUNTS || "").split(",")) {
@@ -45,9 +47,10 @@ export function adminAccounts(env = process.env) {
   }
   if (env.ADMIN_ID && env.ADMIN_PASSWORD) list.push({ id: env.ADMIN_ID.trim(), password: env.ADMIN_PASSWORD });
   const valid = list.filter((a) => a.id && a.password);
-  if (valid.length) return valid;
+  // 포트폴리오용 체험 계정: 로그인 화면에 공개해 둔 계정이에요. DEMO_ACCOUNT=off 로 끌 수 있어요.
+  if (valid.length) return env.DEMO_ACCOUNT === "off" || valid.some((a) => a.id === DEMO.id) ? valid : [...valid, DEMO];
   if (env.VERCEL) throw new HttpError(500, "ADMIN_ACCOUNTS(또는 ADMIN_ID와 ADMIN_PASSWORD) 환경 변수를 Vercel에 넣어 주세요.");
-  return [{ id: "admin", password: "admin1234" }, { id: "admin2", password: "admin1234" }]; // 내 컴퓨터에서 시험할 때만
+  return [{ id: "admin", password: "admin1234" }, { id: "admin2", password: "admin1234" }, DEMO]; // 내 컴퓨터에서 시험할 때만
 }
 
 function secret() {

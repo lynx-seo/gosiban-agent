@@ -556,3 +556,10 @@ body.locked .agent-fab, body.agent-open .agent-fab { display: none; }
   .ap-head { box-sizing: border-box; min-height: 90px; }
   body.agent-open .band-inner { box-sizing: border-box; min-height: 90px; }
 }
+
+/* 체험 계정 안내 */
+.demo-box { margin: 8px 0 16px; padding: 16px 18px; background: #F4F6FF; border-left: 4px solid var(--blue); display: flex; flex-direction: column; gap: 8px; }
+.demo-box .demo-title { margin: 0; font-weight: 700; }
+.demo-box .demo-cred { margin: 0; font-size: 15px; }
+.demo-box .btn { align-self: flex-start; }
+.demo-box .small { margin: 0; }
